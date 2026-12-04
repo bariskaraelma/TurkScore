@@ -49,12 +49,15 @@ static const AsciiStringView PALETTE_XML_TAG("PaletteBox");
 // Makam: raised when the Makam palettes change, so that palettes saved in the workspace by an
 // earlier version are replaced once by the new default palettes
 static const Settings::Key MAKAM_PALETTE_VERSION_KEY("palette", "makam/paletteVersion");
-static constexpr int MAKAM_PALETTE_VERSION = 9;   // 2: line end in the Layout palette, 3-4: mızrap arrows,
+static constexpr int MAKAM_PALETTE_VERSION = 10;  // 2: line end in the Layout palette, 3-4: mızrap arrows,
                                                   // 5: Sultaniyegâh in a donanım's name, 6: THM donanıms,
                                                   // 7: order of the THM donanıms, 8: THM mark (THM_KEY_MODE),
-                                                  // 9: beams and strokes of the usuls (makamRefreshUsulCells)
+                                                  // 9: beams and strokes of the usuls (makamRefreshUsulCells),
+                                                  // 10: Duyum palette
 // The last version whose THM palette replaces the saved one (it has no cells of the user's own)
 static constexpr int MAKAM_THM_PALETTE_VERSION = 8;
+// The last version whose Duyum palette replaces the saved one (it has no cells of the user's own)
+static constexpr int MAKAM_DUYUM_PALETTE_VERSION = 10;
 // The last version whose palettes replace the saved ones. A later version only renames the
 // built-in donanım cells (makamRenameDonanimCells), so the user's own cells ("Oluştur") and
 // changes to the palettes stay.
@@ -135,6 +138,29 @@ static void makamAddThmPalette(const PaletteTreePtr& tree, const muse::modularit
     tree->insert(at.value_or(0), PaletteCreator(iocCtx).newThmKeySigPalette());
 }
 
+// Makam: palettes saved before the Duyum palette get it after the THM palette (or in place of an
+// older Duyum palette)
+static void makamAddDuyumPalette(const PaletteTreePtr& tree, const muse::modularity::ContextPtr& iocCtx)
+{
+    const QString name = QString::fromUtf8(engraving::makam::DUYUM_PALETTE_NAME);
+    std::optional<size_t> at;
+    for (size_t i = 0; i < tree->palettes.size(); ++i) {
+        const PalettePtr& palette = tree->palettes[i];
+        if (palette->type() == Palette::Type::Fingering && palette->name() == name) {
+            const bool visible = palette->isVisible();
+            const bool expanded = palette->isExpanded();
+            tree->palettes[i] = PaletteCreator(iocCtx).newDuyumPalette();
+            tree->palettes[i]->setVisible(visible);
+            tree->palettes[i]->setExpanded(expanded);
+            return;
+        }
+        if (makamIsThmPalette(palette)) {
+            at = i + 1;
+        }
+    }
+    tree->insert(at.value_or(0), PaletteCreator(iocCtx).newDuyumPalette());
+}
+
 PaletteTreePtr PaletteWorkspaceSetup::readPalette(const ByteArray& data, const muse::modularity::ContextPtr& iocCtx)
 {
     ByteArray ba = ByteArray::fromRawData(data.constData(), data.size());
@@ -209,6 +235,9 @@ void PaletteWorkspaceSetup::setup()
                 makamRefreshUsulCells(tree);
                 if (makamSavedVersion < MAKAM_THM_PALETTE_VERSION) {
                     makamAddThmPalette(tree, iocContext());
+                }
+                if (makamSavedVersion < MAKAM_DUYUM_PALETTE_VERSION) {
+                    makamAddDuyumPalette(tree, iocContext());
                 }
             }
         }

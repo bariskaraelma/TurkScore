@@ -280,6 +280,9 @@ inline SymId komaSym(int koma)
 // from Bravura when the score font lacks them).
 // The name of the THM donanım palette, which tells it from the AEU donanım palette (same type)
 inline constexpr const char* THM_PALETTE_NAME = "THM donanımları";
+// The name of the duyum palette (+n / −n mandal marks, makamtuner.h), which tells it from the
+// Fingerings palette (same type)
+inline constexpr const char* DUYUM_PALETTE_NAME = "Duyum";
 
 struct ThmDonanim {
     std::vector<DonanimAcc> acc;    // in the order they are written

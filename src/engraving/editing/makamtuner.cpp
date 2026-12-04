@@ -899,6 +899,59 @@ std::vector<Marker> scoreMarkers(MasterScore* score, const Voices& voices)
 }
 
 const char* const LETTER_NAMES[] = { "Do", "Re", "Mi", "Fa", "Sol", "La", "Si" };
+
+// Makam: the duyum mark of a note in cents. Only the last mark put on the note stays (a new one
+// from the palette replaces the old), and it is always invisible: it is never printed.
+double noteDuyumCents(Note* note)
+{
+    std::vector<EngravingItem*> marks;
+    for (EngravingItem* e : note->el()) {
+        if (duyumMandal(e) != 0) {
+            marks.push_back(e);
+        }
+    }
+    if (marks.empty()) {
+        return 0.0;
+    }
+    for (size_t k = 0; k + 1 < marks.size(); ++k) {
+        note->score()->undoRemoveElement(marks[k]);
+    }
+    EngravingItem* mark = marks.back();
+    if (mark->visible()) {
+        mark->undoChangeProperty(Pid::VISIBLE, false);
+    }
+    return duyumMandal(mark) * MANDAL_CENTS;
+}
+}
+
+//---------------------------------------------------------
+//   duyumMandal
+//---------------------------------------------------------
+
+int duyumMandal(const EngravingItem* item)
+{
+    if (!item || !item->isFingering()) {
+        return 0;
+    }
+    const QString text = toTextBase(item)->plainText().toQString().trimmed();
+    if (text.size() < 2) {
+        return 0;
+    }
+    int sign = 0;
+    const QChar first = text.at(0);
+    if (first == u'+') {
+        sign = 1;
+    } else if (first == u'-' || first == QChar(0x2212)) {   // hyphen or minus sign
+        sign = -1;
+    } else {
+        return 0;
+    }
+    bool ok = false;
+    const int n = text.mid(1).toInt(&ok);
+    if (!ok || n < 1 || n > DUYUM_MAX) {
+        return 0;
+    }
+    return sign * n;
 }
 
 //---------------------------------------------------------
@@ -932,10 +985,12 @@ void tuneScore(MasterScore* score)
                 Calib c;
                 const bool hasSegah = info.known && calibOf(makam, "B-1", segah);
                 const bool hasCalib = info.known && calibOf(makam, info.perde, c);
+                // Makam: a duyum mark on the note shifts its tuning by whole mandals
+                const double duyum = noteDuyumCents(notes[n]);
                 if (info.known && info.thm) {
                     // Makam: THM perdes have fixed values (koma × 1200/53: ♭1 −22.64 … ♯5 113.21),
                     // to the hundredth of a cent, whatever the makam
-                    cents = std::round((info.aeu - info.builtin) * 100.0) / 100.0;
+                    cents = std::round((info.aeu - info.builtin + duyum) * 100.0) / 100.0;
                     Note* note = notes[n];
                     if (std::abs(note->tuning() - cents) > 0.005) {
                         note->undoChangeProperty(Pid::TUNING, cents);
@@ -950,7 +1005,7 @@ void tuneScore(MasterScore* score)
                 } else if (info.known && info.micro) {
                     cents = info.aeu - info.builtin;               // microtonal perde without calibration
                 }
-                cents = std::round(cents * 10.0) / 10.0;
+                cents = std::round((cents + duyum) * 10.0) / 10.0;
                 Note* note = notes[n];
                 if (std::abs(note->tuning() - cents) > 0.05) {
                     note->undoChangeProperty(Pid::TUNING, cents);

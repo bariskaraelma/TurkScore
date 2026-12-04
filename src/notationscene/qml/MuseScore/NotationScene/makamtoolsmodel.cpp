@@ -18,14 +18,18 @@
 #include "makamtoolsmodel.h"
 
 #include <iterator>
+#include <set>
 
 #include "settings.h"
+#include "types/translatablestring.h"
 
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/makamdata.h"
+#include "engraving/dom/note.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/select.h"
 #include "engraving/dom/staff.h"
+#include "engraving/editing/makamtuner.h"
 
 #include "notation/inotation.h"
 #include "notation/inotationinteraction.h"
@@ -138,6 +142,55 @@ bool MakamToolsModel::speedy() const
 void MakamToolsModel::toggleSpeedy()
 {
     dispatcher()->dispatch(makamspeedy::ACTION_CODE);
+}
+
+bool MakamToolsModel::showInvisible() const
+{
+    INotationPtr notation = globalContext()->currentNotation();
+    return notation && notation->interaction()->scoreConfig().isShowInvisibleElements;
+}
+
+void MakamToolsModel::toggleShowInvisible()
+{
+    dispatcher()->dispatch("show-invisible");
+}
+
+int MakamToolsModel::removeDuyum()
+{
+    INotationPtr notation = globalContext()->currentNotation();
+    engraving::Score* score = notation ? notation->elements()->msScore() : nullptr;
+    if (!score) {
+        return 0;
+    }
+
+    // the marks of the selected notes (a range selection lists its notes), and selected marks
+    std::vector<engraving::EngravingItem*> marks;
+    std::set<engraving::EngravingItem*> seen;
+    auto take = [&](engraving::EngravingItem* e) {
+        if (engraving::makam::duyumMandal(e) != 0 && seen.insert(e).second) {
+            marks.push_back(e);
+        }
+    };
+    for (engraving::EngravingItem* e : score->selection().elements()) {
+        if (e->isNote()) {
+            for (engraving::EngravingItem* attached : engraving::toNote(e)->el()) {
+                take(attached);
+            }
+        } else {
+            take(e);
+        }
+    }
+    if (marks.empty()) {
+        return 0;
+    }
+
+    INotationUndoStackPtr undoStack = notation->undoStack();
+    undoStack->prepareChanges(muse::TranslatableString::untranslatable("Duyum işaretlerini kaldır"));
+    for (engraving::EngravingItem* mark : marks) {
+        score->undoRemoveElement(mark);
+    }
+    undoStack->commitChanges();
+    return static_cast<int>(marks.size());
 }
 
 void MakamToolsModel::load()
@@ -276,6 +329,12 @@ void MakamToolsModel::onNotationChanged()
     notation->notationChanged().onNotify(this, [this]() {
         updateThm();
     });
+    notation->interaction()->scoreConfigChanged().onReceive(this, [this](ScoreConfigType type) {
+        if (type == ScoreConfigType::ShowInvisibleElements) {
+            emit showInvisibleChanged();
+        }
+    });
+    emit showInvisibleChanged();
 
     setActiveTool(isNoteInput() ? NOTE_INPUT_TOOL : SELECTION_TOOL);
     updateThm();

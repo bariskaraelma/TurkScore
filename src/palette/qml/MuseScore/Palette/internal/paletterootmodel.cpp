@@ -84,6 +84,7 @@ QVariantList PaletteRootModel::makamToolPalettes(const QString& tool) const
         { "dynamics", { Palette::Type::Dynamic } },
         { "text", { Palette::Type::Text } },
         { "repeat", { Palette::Type::Repeat } },
+        { "duyum", { Palette::Type::Fingering } },   // the Duyum palette, told apart by its name
     };
 
     QVariantList result;
@@ -98,13 +99,18 @@ QVariantList PaletteRootModel::makamToolPalettes(const QString& tool) const
     if (!model) {
         return result;
     }
-    // the Makam and THM tools share the key signature type: the THM palette is the one with its name
+    // the Makam and THM tools share the key signature type: the THM palette is the one with its name;
+    // the same for the Duyum palette among the fingering palettes
     const QString thmName = QString::fromUtf8(mu::engraving::makam::THM_PALETTE_NAME);
+    const QString duyumName = QString::fromUtf8(mu::engraving::makam::DUYUM_PALETTE_NAME);
     for (Palette::Type type : it->second) {
         for (int row = 0; row < model->rowCount(); ++row) {
             const QModelIndex index = model->index(row, 0);
-            const bool isThm = type == Palette::Type::KeySig && index.data(Qt::DisplayRole).toString() == thmName;
-            if (index.data(PaletteTreeModel::PaletteTypeRole).value<Palette::Type>() == type && isThm == (tool == "thm")) {
+            const QString name = index.data(Qt::DisplayRole).toString();
+            const bool isThm = type == Palette::Type::KeySig && name == thmName;
+            const bool isDuyum = type == Palette::Type::Fingering && name == duyumName;
+            if (index.data(PaletteTreeModel::PaletteTypeRole).value<Palette::Type>() == type
+                && isThm == (tool == "thm") && isDuyum == (tool == "duyum")) {
                 result << QVariant::fromValue(index);
                 break;
             }

@@ -61,6 +61,7 @@ public:
     PalettePtr newBagpipeEmbellishmentPalette();
     PalettePtr newKeySigPalette();
     PalettePtr newThmKeySigPalette();   // Makam: THM (TRT) donanıms
+    PalettePtr newDuyumPalette();       // Makam: +n / −n mandal marks (hearing only)
     PalettePtr newAccidentalsPalette(bool defaultPalette = false);
     PalettePtr newBarLinePalette(bool defaultPalette = false);
     PalettePtr newLinesPalette(bool defaultPalette = false);

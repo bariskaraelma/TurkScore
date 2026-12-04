@@ -48,6 +48,9 @@ class MakamToolsModel : public QObject, public muse::Contextable, public muse::a
     Q_PROPERTY(QString thmFontFamily READ thmFontFamily CONSTANT)
     //! speedy entry is on (makamspeedy.h; the "Hızlı giriş" button, S)
     Q_PROPERTY(bool speedy READ speedy NOTIFY speedyChanged)
+    //! invisible elements are shown (grey) on the score: the duyum marks are invisible
+    //! ("Görünmezleri göster" in the Duyum column, as View > Show > Show invisible)
+    Q_PROPERTY(bool showInvisible READ showInvisible NOTIFY showInvisibleChanged)
 
     muse::GlobalInject<INotationConfiguration> notationConfiguration;
     muse::GlobalInject<engraving::IEngravingFontsProvider> engravingFonts;
@@ -67,6 +70,7 @@ public:
     bool thm() const;
     QString thmFontFamily() const;
     bool speedy() const;
+    bool showInvisible() const;
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void selectTool(const QString& tool);   // a click on a tool button
@@ -74,6 +78,10 @@ public:
     Q_INVOKABLE void showAllPalettes();                  // "Bütün paletler": the Palettes panel
     Q_INVOKABLE void toggleProperties();                 // the floating Properties window
     Q_INVOKABLE void toggleSpeedy();                     // "Hızlı giriş" (as S)
+    Q_INVOKABLE void toggleShowInvisible();              // "Görünmezleri göster"
+    //! removes the duyum marks (makamtuner.h) of the selected notes, or the selected marks;
+    //! returns how many were removed
+    Q_INVOKABLE int removeDuyum();
 
 signals:
     void finaleModeChanged();
@@ -81,6 +89,7 @@ signals:
     void hasNotationChanged();
     void accidentalsChanged();
     void speedyChanged();
+    void showInvisibleChanged();
 
 private:
     void onNotationChanged();

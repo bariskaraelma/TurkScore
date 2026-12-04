@@ -53,7 +53,8 @@ Item {
     // baseline for both, so they look alike (the user asked for equal heights)
     readonly property int barlineGlyphSize: 20
 
-    // icon: an IconCode; drawn: "makam", "thm" or "usul" (music font glyphs) or "label" (the title);
+    // icon: an IconCode; drawn: "makam", "thm" or "usul" (music font glyphs), "ear" (an ear with a
+    // small eighth note going into it, Duyum) or "label" (the title);
     // action: a button that does something at once instead of choosing a tool
     readonly property var toolGroups: [
         [
@@ -71,10 +72,10 @@ Item {
               description: "Makam donanımları yanda açılır. Ölçüyü seçip donanıma tıklayın; Oluştur ile yenisini yapın" },
             { id: "thm", title: "THM", drawn: "thm",
               description: "Halk müziği (TRT) donanımları yanda açılır: rakam koma sayısıdır (♭2 = 2 koma bemol). Ölçüyü seçip donanıma tıklayın" },
+            { id: "duyum", title: "Duyum", drawn: "ear",
+              description: "Notanın duyumunu mandal mandal değiştirir: +1 bir mandal tiz, −1 bir mandal pest (makam akordunun üstüne). İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
             { id: "barline", title: "Ölçü çizgisi", drawn: "barline",
-              description: "Ölçü çizgileri" },
-            { id: "repeat", title: "Tekrar", drawn: "repeat",
-              description: "Tekrarlar ve atlamalar" }
+              description: "Ölçü çizgileri" }
         ],
         [
             { id: "articulation", title: "Artikülasyon", icon: IconCode.ARTICULATION,
@@ -87,6 +88,8 @@ Item {
               description: "Seçili notanın altına söz yazmaya başlar" }
         ],
         [
+            { id: "repeat", title: "Tekrar", drawn: "repeat",
+              description: "Tekrarlar ve atlamalar" },
             { id: "layout", title: "Yerleşim", icon: IconCode.LINE_BREAK,
               description: "Satır sonu, sayfa sonu, boşluklar" },
             { id: "properties", title: "Özellikler", icon: IconCode.CONFIGURE, action: true,
@@ -293,6 +296,60 @@ Item {
                                 }
                             }
 
+                            // Duyum: an ear (drawn), a small eighth note of the music font going
+                            // into it from the left, tilted toward the ear
+                            Item {
+                                anchors.fill: parent
+                                visible: toolButton.tool.drawn === "ear"
+
+                                Canvas {
+                                    id: earCanvas
+
+                                    anchors.fill: parent
+
+                                    readonly property color strokeColor: ui.theme.fontPrimaryColor
+                                    onStrokeColorChanged: requestPaint()
+
+                                    onPaint: {
+                                        const ctx = getContext("2d")
+                                        ctx.reset()
+                                        ctx.strokeStyle = strokeColor
+                                        ctx.lineWidth = 1.8
+                                        ctx.lineCap = "round"
+                                        ctx.lineJoin = "round"
+
+                                        // the outer rim (helix) down to the lobe
+                                        ctx.beginPath()
+                                        ctx.moveTo(15.5, 15)
+                                        ctx.bezierCurveTo(15.5, 8, 20, 4, 25, 4)
+                                        ctx.bezierCurveTo(30.5, 4, 33, 8.5, 33, 13)
+                                        ctx.bezierCurveTo(33, 17.5, 30, 19.5, 28.5, 22)
+                                        ctx.bezierCurveTo(27, 24.5, 27.5, 29, 23.5, 31.5)
+                                        ctx.bezierCurveTo(20.5, 33.2, 17.5, 31.5, 17, 29)
+                                        ctx.stroke()
+
+                                        // the inner fold curling into the ear canal
+                                        ctx.beginPath()
+                                        ctx.moveTo(20, 15)
+                                        ctx.bezierCurveTo(20, 11, 22.5, 8.5, 25, 8.5)
+                                        ctx.bezierCurveTo(28, 8.5, 29.5, 11, 28.8, 13.5)
+                                        ctx.bezierCurveTo(28.2, 16, 25.5, 16.5, 24.5, 18.5)
+                                        ctx.bezierCurveTo(23.8, 20, 24.5, 21.5, 23, 22.5)
+                                        ctx.stroke()
+                                    }
+                                }
+
+                                Text {
+                                    x: 6
+                                    y: 27 - baselineOffset
+                                    rotation: -25
+                                    text: root.eighthNote
+                                    color: ui.theme.fontPrimaryColor
+                                    font.family: ui.theme.musicalFont.family
+                                    font.pixelSize: 18
+                                }
+                            }
+
                             // Ölçü çizgisi: the final barline, Tekrar: the start repeat, both of the
                             // music font, centred in the button
                             Text {
@@ -402,11 +459,49 @@ Item {
             }
         }
 
-        ToolPaletteColumn {
-            id: paletteColumn
+        // Duyum: show the invisible duyum marks (grey) or not, and remove the marks of the selection
+        Row {
+            id: duyumControls
 
             anchors.top: parent.top
             anchors.topMargin: 6
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: root.buttonSpacing
+            visible: toolsModel.activeTool === "duyum"
+
+            FlatButton {
+                width: root.buttonSize
+                height: root.buttonSize
+                enabled: toolsModel.hasNotation
+                icon: toolsModel.showInvisible ? IconCode.EYE_OPEN : IconCode.EYE_CLOSED
+                accentButton: toolsModel.showInvisible
+                transparent: !accentButton
+                toolTipTitle: "Görünmezleri göster"
+                toolTipDescription: "Duyum işaretleri ve öteki görünmez öğeler notada soluk görünür. Kapalıyken gizlenir; baskıda ve PDF'te hiçbir zaman çıkmazlar"
+                onClicked: {
+                    toolsModel.toggleShowInvisible()
+                }
+            }
+
+            FlatButton {
+                width: root.buttonSize
+                height: root.buttonSize
+                enabled: toolsModel.hasNotation
+                icon: IconCode.DELETE_TANK
+                transparent: true
+                toolTipTitle: "Duyum işaretlerini kaldır"
+                toolTipDescription: "Seçili notaların (ya da seçili işaretlerin) duyum işaretlerini siler; notalar makam akordundaki sesine döner"
+                onClicked: {
+                    toolsModel.removeDuyum()
+                }
+            }
+        }
+
+        ToolPaletteColumn {
+            id: paletteColumn
+
+            anchors.top: duyumControls.visible ? duyumControls.bottom : parent.top
+            anchors.topMargin: duyumControls.visible ? root.buttonSpacing : 6
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             width: implicitWidth

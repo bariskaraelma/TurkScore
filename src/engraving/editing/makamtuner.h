@@ -27,6 +27,7 @@
 
 namespace mu::engraving {
 enum class AccidentalType : unsigned char;
+class EngravingItem;
 class KeySigEvent;
 class MasterScore;
 class Note;
@@ -37,6 +38,19 @@ namespace mu::engraving::makam {
 // Tunes all pitched notes of the score (Note::tuning, undoable). Call inside a command, before
 // it ends (Score::endCmd). Only notes whose tuning changes are written.
 void tuneScore(MasterScore* score);
+
+//---------------------------------------------------------
+//   Makam: duyum marks. A fingering on a note whose text is a signed number ("+2", "−1",
+//   "-3") makes the note sound that many mandal (1200/72 cents) higher or lower than its
+//   makam tuning. It is a hearing edit only: tuneScore keeps the mark invisible (grey on
+//   screen, never printed or exported) and one mark per note (the last one put on it).
+//---------------------------------------------------------
+
+inline constexpr double MANDAL_CENTS = 1200.0 / 72.0;
+inline constexpr int DUYUM_MAX = 9;
+
+// The mandal shift of a duyum mark (±1 … ±DUYUM_MAX), 0 if the item is not one
+int duyumMandal(const EngravingItem* item);
 
 //---------------------------------------------------------
 //   calibration (Makam window). Values are cents from the written equal-tempered note; the

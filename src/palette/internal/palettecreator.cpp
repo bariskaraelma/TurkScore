@@ -185,6 +185,7 @@ PaletteTreePtr PaletteCreator::newDefaultPaletteTree()
 
     defaultPalette->append(newKeySigPalette());
     defaultPalette->append(newThmKeySigPalette());   // Makam
+    defaultPalette->append(newDuyumPalette());       // Makam
     defaultPalette->append(newTimePalette(true));
     defaultPalette->append(newTempoPalette(true));
     defaultPalette->append(newAccidentalsPalette(true));
@@ -315,6 +316,28 @@ PalettePtr PaletteCreator::newThmKeySigPalette()
         auto k = Factory::makeKeySig(mu::engraving::gpaletteScore->dummy()->segment());
         k->setKeySigEvent(makam::thmDonanimKeySigEvent(donanim));
         sp->appendElement(k, QString::fromStdString(makam::thmDonanimName(donanim)));
+    }
+
+    return sp;
+}
+
+// Makam: the duyum marks, for the Duyum tool: a note with "+2" sounds 2 mandal higher than its
+// makam tuning, one with "−1" 1 mandal lower (makamtuner.h). The marks are fingerings, kept
+// invisible on the score (grey on screen, never printed); the cells show them black.
+PalettePtr PaletteCreator::newDuyumPalette()
+{
+    PalettePtr sp = std::make_shared<Palette>(iocContext(), Palette::Type::Fingering);
+    sp->setName(QString::fromUtf8(makam::DUYUM_PALETTE_NAME));
+    sp->setMag(1.3);
+    sp->setGridSize(38, 30);
+    sp->setDrawGrid(true);
+
+    for (int n = 1; n <= 6; ++n) {
+        for (int sign : { 1, -1 }) {
+            auto f = makeElement<Fingering>(gpaletteScore);
+            f->setXmlText(QString(sign > 0 ? QChar(u'+') : QChar(0x2212)) + QString::number(n));
+            sp->appendElement(f, QString::fromUtf8("%1 mandal %2").arg(n).arg(sign > 0 ? "tiz" : "pest"));
+        }
     }
 
     return sp;
