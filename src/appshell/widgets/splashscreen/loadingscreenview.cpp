@@ -30,6 +30,8 @@
 
 #include "translation.h"
 
+#include "../../internal/turkscoreversion.h"
+
 using namespace mu::appshell;
 
 static const QString imagePath(":/resources/LoadingScreen.svg");
@@ -126,7 +128,7 @@ void LoadingScreenView::draw(QPainter* painter)
 
     painter->setPen(accentColor);
     painter->drawText(QRectF(w - bottomMargin, h - bottomMargin, 0.0, 0.0), Qt::AlignRight | Qt::AlignBottom | Qt::TextDontClip,
-                      QString::fromUtf8("Sürüm %1").arg(application()->fullVersion().toString()));
+                      QString::fromUtf8("Sürüm %1").arg(QString::fromUtf8(mu::appshell::makam::TURKSCORE_VERSION)));
 
     drawStaffSigns(painter);
 }

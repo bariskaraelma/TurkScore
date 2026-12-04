@@ -21,6 +21,7 @@
  */
 
 #include "startupscenario.h"
+#include "makamupdatecheck.h"
 
 #include <QCoreApplication>
 
@@ -248,6 +249,9 @@ void StartupScenario::onStartupPageOpened(StartupModeType modeType)
     }
 
     showStartupDialogsIfNeed(modeType);
+
+    // Makam: a newer TurkScore on GitHub is announced in a window
+    makam::checkForUpdateLater(interactive());
 }
 
 void StartupScenario::showStartupDialogsIfNeed(StartupModeType modeType)

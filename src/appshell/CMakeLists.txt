@@ -76,6 +76,7 @@ qt_add_resources(appshell appshell_resources
 target_link_libraries(appshell PRIVATE
     muse::ui
     muse::uicomponents
+    Qt::Network  # Makam: update check (makamupdatecheck.h)
     Qt::Quick
     Qt::Svg
     Qt::Widgets
