@@ -51,6 +51,8 @@ class MakamToolsModel : public QObject, public muse::Contextable, public muse::a
     //! invisible elements are shown (grey) on the score: the duyum marks are invisible
     //! ("Görünmezleri göster" in the Duyum column, as View > Show > Show invisible)
     Q_PROPERTY(bool showInvisible READ showInvisible NOTIFY showInvisibleChanged)
+    //! the makam values (mandal from the natural) are drawn over the notes on screen
+    Q_PROPERTY(bool showTuning READ showTuning NOTIFY showTuningChanged)
 
     muse::GlobalInject<INotationConfiguration> notationConfiguration;
     muse::GlobalInject<engraving::IEngravingFontsProvider> engravingFonts;
@@ -71,6 +73,7 @@ public:
     QString thmFontFamily() const;
     bool speedy() const;
     bool showInvisible() const;
+    bool showTuning() const;
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void selectTool(const QString& tool);   // a click on a tool button
@@ -79,6 +82,7 @@ public:
     Q_INVOKABLE void toggleProperties();                 // the floating Properties window
     Q_INVOKABLE void toggleSpeedy();                     // "Hızlı giriş" (as S)
     Q_INVOKABLE void toggleShowInvisible();              // "Görünmezleri göster"
+    Q_INVOKABLE void toggleShowTuning();                 // "Makam akordunu göster"
     //! removes the duyum marks (makamtuner.h) of the selected notes, or the selected marks;
     //! returns how many were removed
     Q_INVOKABLE int removeDuyum();
@@ -90,6 +94,7 @@ signals:
     void accidentalsChanged();
     void speedyChanged();
     void showInvisibleChanged();
+    void showTuningChanged();
 
 private:
     void onNotationChanged();

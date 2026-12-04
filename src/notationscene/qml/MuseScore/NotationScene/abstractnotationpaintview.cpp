@@ -23,6 +23,8 @@
 
 #include "internal/makamspeedy.h"   // Makam
 
+#include <cmath>
+
 #include <QCursor>
 #include <QPainter>
 #include <QMimeData>
@@ -31,6 +33,15 @@
 
 #include "actions/actiontypes.h"
 #include "engraving/dom/shadownote.h"
+#include "engraving/dom/chord.h"            // Makam: tuning values
+#include "engraving/dom/masterscore.h"
+#include "engraving/dom/measure.h"
+#include "engraving/dom/note.h"
+#include "engraving/dom/segment.h"
+#include "engraving/dom/staff.h"
+#include "engraving/dom/system.h"
+#include "engraving/editing/makamtuner.h"
+#include "settings.h"
 #include "log.h"
 
 using namespace mu;
@@ -697,6 +708,11 @@ void AbstractNotationPaintView::paint(QPainter* qp)
     bool isPrinting = publishMode() || m_inputController->readonly();
     notation()->painting()->paintView(painter, toLogical(rect), isPrinting);
 
+    // Makam: the makam values over the notes, on screen only
+    if (!isPrinting && engraving::makam::showTuningValues()) {
+        paintMakamTuning(painter, toLogical(rect));
+    }
+
     const ui::UiContext& uiCtx = uiContextResolver()->currentUiContext();
     const bool isOnNotationPage = uiCtx == ui::UiCtxProjectOpened || uiCtx == ui::UiCtxProjectFocused;
 
@@ -726,11 +742,83 @@ void AbstractNotationPaintView::paint(QPainter* qp)
     }
 }
 
+//! Makam: what each note sounds, in mandal from the natural of its written note (Segah −3,
+//! Eviç +5), small and grey above it; notes at the natural (0) get nothing. A note with a duyum
+//! mark gets its value in blue, unless the (invisible) mark itself is shown. Drawn by the view
+//! only: never printed, exported or saved.
+void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, const RectF& rect)
+{
+    const engraving::Score* score = notation()->elements()->msScore();
+    if (!score) {
+        return;
+    }
+    const bool marksShown = notation()->interaction()->scoreConfig().isShowInvisibleElements;
+    const Color grey(128, 128, 128);
+    const Color blue(40, 110, 200);
+
+    for (const engraving::Measure* m = score->firstMeasure(); m; m = m->nextMeasure()) {
+        const engraving::System* system = m->system();
+        if (!system || !system->page() || !m->canvasBoundingRect().adjusted(0, -400, 0, 400).intersects(rect)) {
+            continue;
+        }
+        for (const engraving::Segment* s = m->first(engraving::SegmentType::ChordRest); s;
+             s = s->next(engraving::SegmentType::ChordRest)) {
+            for (engraving::track_idx_t track = 0; track < score->ntracks(); ++track) {
+                const engraving::EngravingItem* e = s->element(track);
+                if (!e || !e->isChord()) {
+                    continue;
+                }
+                const engraving::staff_idx_t staffIdx = track / engraving::VOICES;
+                const engraving::Staff* staff = score->staff(staffIdx);
+                if (!staff || !staff->show() || !staff->isPitchedStaff(s->tick()) || !system->staff(staffIdx)
+                    || !system->staff(staffIdx)->show()) {
+                    continue;
+                }
+                const engraving::Chord* chord = engraving::toChord(e);
+                const std::vector<engraving::Note*>& notes = chord->notes();   // low to high
+                for (size_t i = 0; i < notes.size(); ++i) {
+                    const engraving::Note* note = notes[i];
+                    bool marked = false;
+                    for (const engraving::EngravingItem* attached : note->el()) {
+                        marked = marked || engraving::makam::duyumMandal(attached).has_value();
+                    }
+                    if (marked && marksShown) {
+                        continue;   // the grey mark says it
+                    }
+                    const int value = static_cast<int>(std::lround(engraving::makam::soundingMandal(note)));
+                    if (value == 0 && !marked) {
+                        continue;
+                    }
+                    const String text = value > 0 ? String(u"+%1").arg(value)
+                                        : value < 0 ? String(u"−%1").arg(-value) : String(u"±0");
+
+                    const double sp = note->spatium();
+                    Font font(u"Edwin", Font::Type::Text);
+                    font.setPointSizeF(9.0 * sp / note->defaultSpatium());
+                    painter->setFont(font);
+                    painter->setPen(marked ? blue : grey);
+
+                    const RectF head = note->canvasBoundingRect();
+                    const double top = std::min(system->staffCanvasYpage(staffIdx), head.top());
+                    const double bottom = top - 0.4 * sp - (notes.size() - 1 - i) * 1.2 * sp;
+                    const double x = head.center().x();
+                    painter->drawText(RectF(x - 2 * sp, bottom - 2 * sp, 4 * sp, 2 * sp), AlignHCenter | AlignBottom, text);
+                }
+            }
+        }
+    }
+}
+
 void AbstractNotationPaintView::onNotationSetup()
 {
     TRACEFUNC;
     onCurrentNotationChanged();
     onPlayingChanged();
+
+    // Makam: the makam values over the notes are shown or hidden (Duyum tool)
+    muse::settings()->valueChanged(muse::Settings::Key("makam", "makam/showTuning")).onReceive(this, [this](const muse::Val&) {
+        scheduleRedraw();
+    });
 
     globalContext()->currentNotationChanged().onNotify(this, [this]() {
         onCurrentNotationChanged();

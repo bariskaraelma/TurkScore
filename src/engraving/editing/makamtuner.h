@@ -20,6 +20,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,17 +41,27 @@ namespace mu::engraving::makam {
 void tuneScore(MasterScore* score);
 
 //---------------------------------------------------------
-//   Makam: duyum marks. A fingering on a note whose text is a signed number ("+2", "−1",
-//   "-3") makes the note sound that many mandal (1200/72 cents) higher or lower than its
-//   makam tuning. It is a hearing edit only: tuneScore keeps the mark invisible (grey on
+//   Makam: duyum marks. A fingering on a note whose text is a signed number ("+5", "−2",
+//   "-3", "±0") makes the note sound that many mandal (1200/72 cents) from the natural of its
+//   written note (Segah −2: 2 mandal below Si natural), in place of its makam tuning, as the
+//   Makam window counts. It is a hearing edit only: tuneScore keeps the mark invisible (grey on
 //   screen, never printed or exported) and one mark per note (the last one put on it).
 //---------------------------------------------------------
 
 inline constexpr double MANDAL_CENTS = 1200.0 / 72.0;
-inline constexpr int DUYUM_MAX = 9;
+inline constexpr int DUYUM_MAX = 12;
 
-// The mandal shift of a duyum mark (±1 … ±DUYUM_MAX), 0 if the item is not one
-int duyumMandal(const EngravingItem* item);
+// The mandal value of a duyum mark (−DUYUM_MAX … +DUYUM_MAX), nullopt if the item is not one
+std::optional<int> duyumMandal(const EngravingItem* item);
+
+// What a note sounds now, in mandal from the natural of its written note (Segah of Uşşak −3,
+// Eviç +5): from its tuning and accidental, as tuneScore left them
+double soundingMandal(const Note* note);
+
+// Makam: the makam values are drawn over the notes on screen (setting makam/showTuning; the
+// notation view draws them, never printed)
+bool showTuningValues();
+void setShowTuningValues(bool show);
 
 //---------------------------------------------------------
 //   calibration (Makam window). Values are cents from the written equal-tempered note; the

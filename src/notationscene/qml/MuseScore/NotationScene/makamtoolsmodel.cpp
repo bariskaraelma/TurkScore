@@ -155,6 +155,17 @@ void MakamToolsModel::toggleShowInvisible()
     dispatcher()->dispatch("show-invisible");
 }
 
+bool MakamToolsModel::showTuning() const
+{
+    return engraving::makam::showTuningValues();
+}
+
+void MakamToolsModel::toggleShowTuning()
+{
+    engraving::makam::setShowTuningValues(!engraving::makam::showTuningValues());
+    emit showTuningChanged();
+}
+
 int MakamToolsModel::removeDuyum()
 {
     INotationPtr notation = globalContext()->currentNotation();
@@ -167,7 +178,7 @@ int MakamToolsModel::removeDuyum()
     std::vector<engraving::EngravingItem*> marks;
     std::set<engraving::EngravingItem*> seen;
     auto take = [&](engraving::EngravingItem* e) {
-        if (engraving::makam::duyumMandal(e) != 0 && seen.insert(e).second) {
+        if (engraving::makam::duyumMandal(e) && seen.insert(e).second) {
             marks.push_back(e);
         }
     };

@@ -231,6 +231,7 @@ const char* const FALLBACK_MAKAM = "ussak";
 
 const muse::Settings::Key CALIBRATION_KEY("makam", "makam/calibration");
 const muse::Settings::Key YEDEN_KEY("makam", "makam/yedenSegah");
+const muse::Settings::Key SHOW_TUNING_KEY("makam", "makam/showTuning");
 
 const MakamDef* makamById(const std::string& id)
 {
@@ -532,6 +533,7 @@ struct NoteInfo {
     double aeu = 0.0;      // AEU position, cents from the written equal-tempered note
     double pos = 0.0;      // pitch position for the melodic direction
     bool thm = false;      // a THM perde (♭1…♭4, ♯1, ♯2, ♯3, ♯5): koma × 1200/53 cents, no makam calibration
+    int alter = 0;         // ♯/♭ semitones of the written note in its pitch (from the natural)
 };
 
 struct ReadState {
@@ -602,6 +604,7 @@ NoteInfo noteInfo(Note* note, ReadState& state)
     state.tied[note] = k;
     state.tiedThm[note] = thm;
     info.thm = thm;
+    info.alter = alter;
 
     const int etK = alter > 0 ? 4 : alter < 0 ? -5 : 0;
     info.perde = std::string(1, letter) + std::to_string(k);
@@ -900,18 +903,19 @@ std::vector<Marker> scoreMarkers(MasterScore* score, const Voices& voices)
 
 const char* const LETTER_NAMES[] = { "Do", "Re", "Mi", "Fa", "Sol", "La", "Si" };
 
-// Makam: the duyum mark of a note in cents. Only the last mark put on the note stays (a new one
-// from the palette replaces the old), and it is always invisible: it is never printed.
-double noteDuyumCents(Note* note)
+// Makam: the duyum mark of a note, in mandal from the natural. Only the last mark put on the
+// note stays (a new one from the palette replaces the old), and it is always invisible: it is
+// never printed.
+std::optional<int> noteDuyum(Note* note)
 {
     std::vector<EngravingItem*> marks;
     for (EngravingItem* e : note->el()) {
-        if (duyumMandal(e) != 0) {
+        if (duyumMandal(e)) {
             marks.push_back(e);
         }
     }
     if (marks.empty()) {
-        return 0.0;
+        return std::nullopt;
     }
     for (size_t k = 0; k + 1 < marks.size(); ++k) {
         note->score()->undoRemoveElement(marks[k]);
@@ -920,7 +924,7 @@ double noteDuyumCents(Note* note)
     if (mark->visible()) {
         mark->undoChangeProperty(Pid::VISIBLE, false);
     }
-    return duyumMandal(mark) * MANDAL_CENTS;
+    return duyumMandal(mark);
 }
 }
 
@@ -928,14 +932,14 @@ double noteDuyumCents(Note* note)
 //   duyumMandal
 //---------------------------------------------------------
 
-int duyumMandal(const EngravingItem* item)
+std::optional<int> duyumMandal(const EngravingItem* item)
 {
     if (!item || !item->isFingering()) {
-        return 0;
+        return std::nullopt;
     }
     const QString text = toTextBase(item)->plainText().toQString().trimmed();
     if (text.size() < 2) {
-        return 0;
+        return std::nullopt;   // a sign is needed: a plain "0"…"5" is a real fingering
     }
     int sign = 0;
     const QChar first = text.at(0);
@@ -943,15 +947,38 @@ int duyumMandal(const EngravingItem* item)
         sign = 1;
     } else if (first == u'-' || first == QChar(0x2212)) {   // hyphen or minus sign
         sign = -1;
+    } else if (first == QChar(0x00B1)) {                    // ±0
+        sign = 0;
     } else {
-        return 0;
+        return std::nullopt;
     }
     bool ok = false;
     const int n = text.mid(1).toInt(&ok);
-    if (!ok || n < 1 || n > DUYUM_MAX) {
-        return 0;
+    if (!ok || n < 0 || n > DUYUM_MAX || (sign == 0 && n != 0)) {
+        return std::nullopt;
     }
     return sign * n;
+}
+
+//---------------------------------------------------------
+//   soundingMandal
+//---------------------------------------------------------
+
+double soundingMandal(const Note* note)
+{
+    const int alter = (note->tpc2() + 1 + 7) / 7 - 3;   // as noteInfo
+    // played: pitch + tuning + the accidental's own cents (Note::playingTuning)
+    return (note->tuning() + note->centOffset() + alter * 100.0) / MANDAL_CENTS;
+}
+
+bool showTuningValues()
+{
+    return muse::settings()->value(SHOW_TUNING_KEY).toBool();
+}
+
+void setShowTuningValues(bool show)
+{
+    muse::settings()->setSharedValue(SHOW_TUNING_KEY, muse::Val(show));
 }
 
 //---------------------------------------------------------
@@ -985,12 +1012,21 @@ void tuneScore(MasterScore* score)
                 Calib c;
                 const bool hasSegah = info.known && calibOf(makam, "B-1", segah);
                 const bool hasCalib = info.known && calibOf(makam, info.perde, c);
-                // Makam: a duyum mark on the note shifts its tuning by whole mandals
-                const double duyum = noteDuyumCents(notes[n]);
+                // Makam: a duyum mark sets the note's value in mandal from the natural, in place
+                // of the makam tuning
+                if (const std::optional<int> duyum = noteDuyum(notes[n])) {
+                    cents = *duyum * MANDAL_CENTS - info.alter * 100.0 - notes[n]->centOffset();
+                    cents = std::round(cents * 100.0) / 100.0;
+                    Note* note = notes[n];
+                    if (std::abs(note->tuning() - cents) > 0.005) {
+                        note->undoChangeProperty(Pid::TUNING, cents);
+                    }
+                    continue;
+                }
                 if (info.known && info.thm) {
                     // Makam: THM perdes have fixed values (koma × 1200/53: ♭1 −22.64 … ♯5 113.21),
                     // to the hundredth of a cent, whatever the makam
-                    cents = std::round((info.aeu - info.builtin + duyum) * 100.0) / 100.0;
+                    cents = std::round((info.aeu - info.builtin) * 100.0) / 100.0;
                     Note* note = notes[n];
                     if (std::abs(note->tuning() - cents) > 0.005) {
                         note->undoChangeProperty(Pid::TUNING, cents);
@@ -1005,7 +1041,7 @@ void tuneScore(MasterScore* score)
                 } else if (info.known && info.micro) {
                     cents = info.aeu - info.builtin;               // microtonal perde without calibration
                 }
-                cents = std::round((cents + duyum) * 10.0) / 10.0;
+                cents = std::round(cents * 10.0) / 10.0;
                 Note* note = notes[n];
                 if (std::abs(note->tuning() - cents) > 0.05) {
                     note->undoChangeProperty(Pid::TUNING, cents);

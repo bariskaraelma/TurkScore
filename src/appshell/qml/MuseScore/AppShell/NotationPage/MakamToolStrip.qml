@@ -53,8 +53,8 @@ Item {
     // baseline for both, so they look alike (the user asked for equal heights)
     readonly property int barlineGlyphSize: 20
 
-    // icon: an IconCode; drawn: "makam", "thm" or "usul" (music font glyphs), "ear" (an ear with a
-    // small eighth note going into it, Duyum) or "label" (the title);
+    // icon: an IconCode; drawn: "makam", "thm" or "usul" (music font glyphs), "ear" (a small ear
+    // with an eighth note inside, Duyum) or "label" (the title);
     // action: a button that does something at once instead of choosing a tool
     readonly property var toolGroups: [
         [
@@ -73,7 +73,7 @@ Item {
             { id: "thm", title: "THM", drawn: "thm",
               description: "Halk müziği (TRT) donanımları yanda açılır: rakam koma sayısıdır (♭2 = 2 koma bemol). Ölçüyü seçip donanıma tıklayın" },
             { id: "duyum", title: "Duyum", drawn: "ear",
-              description: "Notanın duyumunu mandal mandal değiştirir: +1 bir mandal tiz, −1 bir mandal pest (makam akordunun üstüne). İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
+              description: "Notanın duyumunu natürele göre mandalla verir: −2 natürelden 2 mandal pest, +5 natürelden 5 mandal tiz, ±0 natürel (makam akordunun yerine geçer). İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
             { id: "barline", title: "Ölçü çizgisi", drawn: "barline",
               description: "Ölçü çizgileri" }
         ],
@@ -296,57 +296,57 @@ Item {
                                 }
                             }
 
-                            // Duyum: an ear (drawn), a small eighth note of the music font going
-                            // into it from the left, tilted toward the ear
-                            Item {
+                            // Duyum: a small ear (its outer rim, drawn) with an upright eighth note
+                            // inside it (the user chose it, 2026-12-05)
+                            Canvas {
+                                id: earCanvas
+
                                 anchors.fill: parent
                                 visible: toolButton.tool.drawn === "ear"
 
-                                Canvas {
-                                    id: earCanvas
+                                readonly property color inkColor: ui.theme.fontPrimaryColor
+                                onInkColorChanged: requestPaint()
 
-                                    anchors.fill: parent
+                                onPaint: {
+                                    const ctx = getContext("2d")
+                                    ctx.reset()
+                                    ctx.strokeStyle = inkColor
+                                    ctx.fillStyle = inkColor
+                                    ctx.lineCap = "round"
+                                    ctx.lineJoin = "round"
 
-                                    readonly property color strokeColor: ui.theme.fontPrimaryColor
-                                    onStrokeColorChanged: requestPaint()
+                                    // the rim of the ear, from the top of the opening down to the lobe
+                                    ctx.save()
+                                    ctx.translate(0.8, 4.5)
+                                    ctx.scale(0.75, 0.75)
+                                    ctx.lineWidth = 2.2
+                                    ctx.beginPath()
+                                    ctx.moveTo(15.5, 15)
+                                    ctx.bezierCurveTo(15.5, 8, 20, 4, 25, 4)
+                                    ctx.bezierCurveTo(30.5, 4, 33, 8.5, 33, 13)
+                                    ctx.bezierCurveTo(33, 17.5, 30, 19.5, 28.5, 22)
+                                    ctx.bezierCurveTo(27, 24.5, 27.5, 29, 23.5, 31.5)
+                                    ctx.bezierCurveTo(20.5, 33.2, 17.5, 31.5, 17, 29)
+                                    ctx.stroke()
+                                    ctx.restore()
 
-                                    onPaint: {
-                                        const ctx = getContext("2d")
-                                        ctx.reset()
-                                        ctx.strokeStyle = strokeColor
-                                        ctx.lineWidth = 1.8
-                                        ctx.lineCap = "round"
-                                        ctx.lineJoin = "round"
+                                    // the note head, slanted as in the music font
+                                    ctx.save()
+                                    ctx.translate(17.6, 20.6)
+                                    ctx.rotate(-20 * Math.PI / 180)
+                                    ctx.scale(2.1, 1.5)
+                                    ctx.beginPath()
+                                    ctx.arc(0, 0, 1, 0, 2 * Math.PI)
+                                    ctx.fill()
+                                    ctx.restore()
 
-                                        // the outer rim (helix) down to the lobe
-                                        ctx.beginPath()
-                                        ctx.moveTo(15.5, 15)
-                                        ctx.bezierCurveTo(15.5, 8, 20, 4, 25, 4)
-                                        ctx.bezierCurveTo(30.5, 4, 33, 8.5, 33, 13)
-                                        ctx.bezierCurveTo(33, 17.5, 30, 19.5, 28.5, 22)
-                                        ctx.bezierCurveTo(27, 24.5, 27.5, 29, 23.5, 31.5)
-                                        ctx.bezierCurveTo(20.5, 33.2, 17.5, 31.5, 17, 29)
-                                        ctx.stroke()
-
-                                        // the inner fold curling into the ear canal
-                                        ctx.beginPath()
-                                        ctx.moveTo(20, 15)
-                                        ctx.bezierCurveTo(20, 11, 22.5, 8.5, 25, 8.5)
-                                        ctx.bezierCurveTo(28, 8.5, 29.5, 11, 28.8, 13.5)
-                                        ctx.bezierCurveTo(28.2, 16, 25.5, 16.5, 24.5, 18.5)
-                                        ctx.bezierCurveTo(23.8, 20, 24.5, 21.5, 23, 22.5)
-                                        ctx.stroke()
-                                    }
-                                }
-
-                                Text {
-                                    x: 6
-                                    y: 27 - baselineOffset
-                                    rotation: -25
-                                    text: root.eighthNote
-                                    color: ui.theme.fontPrimaryColor
-                                    font.family: ui.theme.musicalFont.family
-                                    font.pixelSize: 18
+                                    // the stem and the flag
+                                    ctx.lineWidth = 0.9
+                                    ctx.beginPath()
+                                    ctx.moveTo(19.5, 20.2)
+                                    ctx.lineTo(19.5, 12)
+                                    ctx.bezierCurveTo(20.4, 13.6, 22.3, 14.3, 21.6, 16.8)
+                                    ctx.stroke()
                                 }
                             }
 
@@ -459,15 +459,31 @@ Item {
             }
         }
 
-        // Duyum: show the invisible duyum marks (grey) or not, and remove the marks of the selection
-        Row {
+        // Duyum: show the makam values over the notes, show the invisible duyum marks (grey) or not,
+        // and remove the marks of the selection
+        Grid {
             id: duyumControls
 
             anchors.top: parent.top
             anchors.topMargin: 6
             anchors.horizontalCenter: parent.horizontalCenter
+            columns: 2
             spacing: root.buttonSpacing
             visible: toolsModel.activeTool === "duyum"
+
+            FlatButton {
+                width: root.buttonSize
+                height: root.buttonSize
+                enabled: toolsModel.hasNotation
+                icon: IconCode.TUNING_FORK
+                accentButton: toolsModel.showTuning
+                transparent: !accentButton
+                toolTipTitle: "Makam akordunu göster"
+                toolTipDescription: "Her notanın üstüne şu an çaldığı değeri yazar: natürele göre mandal (Segâh −3, Eviç +5). Natürel çalan notalara yazmaz; duyum işaretli notalar mavi. Yalnız ekranda; baskıda ve PDF'te çıkmaz"
+                onClicked: {
+                    toolsModel.toggleShowTuning()
+                }
+            }
 
             FlatButton {
                 width: root.buttonSize

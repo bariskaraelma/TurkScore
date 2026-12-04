@@ -321,9 +321,10 @@ PalettePtr PaletteCreator::newThmKeySigPalette()
     return sp;
 }
 
-// Makam: the duyum marks, for the Duyum tool: a note with "+2" sounds 2 mandal higher than its
-// makam tuning, one with "−1" 1 mandal lower (makamtuner.h). The marks are fingerings, kept
-// invisible on the score (grey on screen, never printed); the cells show them black.
+// Makam: the duyum marks, for the Duyum tool: a note with "−2" sounds 2 mandal below the natural
+// of its written note, one with "+5" 5 mandal above it, "±0" at the natural, in place of its
+// makam tuning (makamtuner.h). The marks are fingerings, kept invisible on the score (grey on
+// screen, never printed); the cells show them black.
 PalettePtr PaletteCreator::newDuyumPalette()
 {
     PalettePtr sp = std::make_shared<Palette>(iocContext(), Palette::Type::Fingering);
@@ -336,9 +337,14 @@ PalettePtr PaletteCreator::newDuyumPalette()
         for (int sign : { 1, -1 }) {
             auto f = makeElement<Fingering>(gpaletteScore);
             f->setXmlText(QString(sign > 0 ? QChar(u'+') : QChar(0x2212)) + QString::number(n));
-            sp->appendElement(f, QString::fromUtf8("%1 mandal %2").arg(n).arg(sign > 0 ? "tiz" : "pest"));
+            sp->appendElement(f, QString::fromUtf8("Natürelden %1 mandal %2").arg(n).arg(sign > 0 ? "tiz" : "pest"));
         }
     }
+
+    // last, so the two columns stay + | − (the cells run in rows of two)
+    auto natural = makeElement<Fingering>(gpaletteScore);
+    natural->setXmlText(QString(QChar(0x00B1)) + "0");
+    sp->appendElement(natural, QString::fromUtf8("Natürel"));
 
     return sp;
 }
