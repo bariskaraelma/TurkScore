@@ -46,13 +46,28 @@ void tuneScore(MasterScore* score);
 //   written note (Segah −2: 2 mandal below Si natural), in place of its makam tuning, as the
 //   Makam window counts. It is a hearing edit only: tuneScore keeps the mark invisible (grey on
 //   screen, never printed or exported) and one mark per note (the last one put on it).
+//   A glide mark "0~−4" (from~to): the note holds its first value for the first third of its
+//   length, then glides to the second (Karcığar, Hüzzam: Mi natural down to 4 mandal below).
+//   Its tuning is the first value; playback bends the pitch (NoteRenderer, Fluid sounds).
 //---------------------------------------------------------
 
 inline constexpr double MANDAL_CENTS = 1200.0 / 72.0;
 inline constexpr int DUYUM_MAX = 12;
+inline constexpr double GLIDE_HOLD = 1.0 / 3.0;   // the part of the note held before the glide
 
-// The mandal value of a duyum mark (−DUYUM_MAX … +DUYUM_MAX), nullopt if the item is not one
+struct DuyumMark {
+    int from = 0;                // mandal from the natural
+    std::optional<int> to;       // a glide mark: where it glides to
+};
+
+// The duyum mark an item is, nullopt if it is not one
+std::optional<DuyumMark> duyumMark(const EngravingItem* item);
+// The mark on a note (the last one), nullopt if it has none
+std::optional<DuyumMark> noteDuyumMark(const Note* note);
+// The value a duyum mark starts at (−DUYUM_MAX … +DUYUM_MAX), nullopt if the item is not one
 std::optional<int> duyumMandal(const EngravingItem* item);
+// "+5", "−2", "±0", "0~−4"
+QString duyumText(const DuyumMark& mark);
 
 // What a note sounds now, in mandal from the natural of its written note (Segah of Uşşak −3,
 // Eviç +5): from its tuning and accidental, as tuneScore left them

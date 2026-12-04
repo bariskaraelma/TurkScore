@@ -778,19 +778,22 @@ void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, c
                 const std::vector<engraving::Note*>& notes = chord->notes();   // low to high
                 for (size_t i = 0; i < notes.size(); ++i) {
                     const engraving::Note* note = notes[i];
-                    bool marked = false;
-                    for (const engraving::EngravingItem* attached : note->el()) {
-                        marked = marked || engraving::makam::duyumMandal(attached).has_value();
-                    }
+                    const std::optional<engraving::makam::DuyumMark> mark = engraving::makam::noteDuyumMark(note);
+                    const bool marked = mark.has_value();
                     if (marked && marksShown) {
                         continue;   // the grey mark says it
                     }
-                    const int value = static_cast<int>(std::lround(engraving::makam::soundingMandal(note)));
-                    if (value == 0 && !marked) {
-                        continue;
+                    QString qtext;
+                    if (marked) {
+                        qtext = engraving::makam::duyumText(*mark);   // "−2", "0~−4"
+                    } else {
+                        const int value = static_cast<int>(std::lround(engraving::makam::soundingMandal(note)));
+                        if (value == 0) {
+                            continue;
+                        }
+                        qtext = engraving::makam::duyumText({ value, std::nullopt });
                     }
-                    const String text = value > 0 ? String(u"+%1").arg(value)
-                                        : value < 0 ? String(u"−%1").arg(-value) : String(u"±0");
+                    const String text = String::fromQString(qtext);
 
                     const double sp = note->spatium();
                     Font font(u"Edwin", Font::Type::Text);

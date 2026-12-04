@@ -41,6 +41,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QStringList>
 #include <QString>
 
 #include "settings.h"
@@ -932,32 +933,94 @@ std::optional<int> noteDuyum(Note* note)
 //   duyumMandal
 //---------------------------------------------------------
 
-std::optional<int> duyumMandal(const EngravingItem* item)
+namespace {
+// One value of a duyum mark: "+5", "−2", "-2", "±0"; a bare number ("0", "4") only inside a glide
+std::optional<int> duyumValue(const QString& part, bool bareAllowed)
+{
+    const QString text = part.trimmed();
+    if (text.isEmpty()) {
+        return std::nullopt;
+    }
+    int sign = 1;
+    QString digits = text;
+    const QChar first = text.at(0);
+    if (first == u'+') {
+        digits = text.mid(1);
+    } else if (first == u'-' || first == QChar(0x2212)) {   // hyphen or minus sign
+        sign = -1;
+        digits = text.mid(1);
+    } else if (first == QChar(0x00B1)) {                    // ±0
+        sign = 0;
+        digits = text.mid(1);
+    } else if (!bareAllowed) {
+        return std::nullopt;   // a sign is needed: a plain "0"…"5" is a real fingering
+    }
+    bool ok = false;
+    const int n = digits.toInt(&ok);
+    if (!ok || digits.isEmpty() || n < 0 || n > DUYUM_MAX || (sign == 0 && n != 0)) {
+        return std::nullopt;
+    }
+    return sign * n;
+}
+
+QString duyumValueText(int value, bool glide)
+{
+    if (value == 0) {
+        return glide ? QString("0") : QString(QChar(0x00B1)) + "0";
+    }
+    return (value > 0 ? QString("+") : QString(QChar(0x2212))) + QString::number(std::abs(value));
+}
+}
+
+std::optional<DuyumMark> duyumMark(const EngravingItem* item)
 {
     if (!item || !item->isFingering()) {
         return std::nullopt;
     }
     const QString text = toTextBase(item)->plainText().toQString().trimmed();
-    if (text.size() < 2) {
-        return std::nullopt;   // a sign is needed: a plain "0"…"5" is a real fingering
+    static const QRegularExpression GLIDE(QString::fromUtf8("[~∼〜]"));   // ~ ∼ 〜
+    const QStringList parts = text.split(GLIDE);
+    if (parts.size() == 2) {
+        const std::optional<int> from = duyumValue(parts.at(0), true);
+        const std::optional<int> to = duyumValue(parts.at(1), true);
+        if (!from || !to) {
+            return std::nullopt;
+        }
+        return DuyumMark { *from, *to };
     }
-    int sign = 0;
-    const QChar first = text.at(0);
-    if (first == u'+') {
-        sign = 1;
-    } else if (first == u'-' || first == QChar(0x2212)) {   // hyphen or minus sign
-        sign = -1;
-    } else if (first == QChar(0x00B1)) {                    // ±0
-        sign = 0;
-    } else {
+    if (parts.size() != 1 || text.size() < 2) {
         return std::nullopt;
     }
-    bool ok = false;
-    const int n = text.mid(1).toInt(&ok);
-    if (!ok || n < 0 || n > DUYUM_MAX || (sign == 0 && n != 0)) {
+    const std::optional<int> value = duyumValue(text, false);
+    if (!value) {
         return std::nullopt;
     }
-    return sign * n;
+    return DuyumMark { *value, std::nullopt };
+}
+
+std::optional<DuyumMark> noteDuyumMark(const Note* note)
+{
+    std::optional<DuyumMark> result;
+    for (const EngravingItem* e : note->el()) {
+        if (const std::optional<DuyumMark> mark = duyumMark(e)) {
+            result = mark;
+        }
+    }
+    return result;
+}
+
+std::optional<int> duyumMandal(const EngravingItem* item)
+{
+    const std::optional<DuyumMark> mark = duyumMark(item);
+    return mark ? std::optional<int>(mark->from) : std::nullopt;
+}
+
+QString duyumText(const DuyumMark& mark)
+{
+    if (mark.to) {
+        return duyumValueText(mark.from, true) + "~" + duyumValueText(*mark.to, true);
+    }
+    return duyumValueText(mark.from, false);
 }
 
 //---------------------------------------------------------

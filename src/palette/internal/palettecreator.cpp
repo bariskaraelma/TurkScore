@@ -323,7 +323,7 @@ PalettePtr PaletteCreator::newThmKeySigPalette()
 
 // Makam: the duyum marks, for the Duyum tool: a note with "−2" sounds 2 mandal below the natural
 // of its written note, one with "+5" 5 mandal above it, "±0" at the natural, in place of its
-// makam tuning (makamtuner.h). The marks are fingerings, kept invisible on the score (grey on
+// makam tuning (makamtuner.h); "0~−4" glides. The marks are fingerings, kept invisible on the score (grey on
 // screen, never printed); the cells show them black.
 PalettePtr PaletteCreator::newDuyumPalette()
 {
@@ -339,6 +339,13 @@ PalettePtr PaletteCreator::newDuyumPalette()
             f->setXmlText(QString(sign > 0 ? QChar(u'+') : QChar(0x2212)) + QString::number(n));
             sp->appendElement(f, QString::fromUtf8("Natürelden %1 mandal %2").arg(n).arg(sign > 0 ? "tiz" : "pest"));
         }
+    }
+
+    // glides (Karcığar, Hüzzam): from the natural down 4 mandal, and back up
+    for (const char* glide : { "0~−4", "−4~0" }) {
+        auto f = makeElement<Fingering>(gpaletteScore);
+        f->setXmlText(QString::fromUtf8(glide));
+        sp->appendElement(f, QString::fromUtf8(glide[0] == '0' ? "Natürelden 4 mandal peste kayış" : "4 mandal pestten natürele kayış"));
     }
 
     // last, so the two columns stay + | − (the cells run in rows of two)

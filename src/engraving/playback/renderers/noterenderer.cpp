@@ -22,6 +22,8 @@
 
 #include "noterenderer.h"
 
+#include <cmath>
+
 #include "dom/arpeggio.h"
 #include "dom/note.h"
 #include "dom/staff.h"
@@ -35,6 +37,7 @@
 #include "playback/metaparsers/notearticulationsparser.h"
 
 #include "playback/utils/repeatutils.h"
+#include "editing/makamtuner.h"   // Makam: glide marks
 
 using namespace mu::engraving;
 using namespace muse;
@@ -138,6 +141,26 @@ void NoteRenderer::render(const Note* note, const RenderingContext& ctx, mpe::Pl
     }
 
     applySwingIfNeed(note, noteCtx);
+
+    // Makam: a glide mark ("0~−4", makamtuner.h): the note holds its first value (its tuning) for
+    // the first third, then bends to the second value by the end (of the tied notes too)
+    if (const std::optional<makam::DuyumMark> mark = makam::noteDuyumMark(note); mark && mark->to && *mark->to != mark->from) {
+        const double cents = (*mark->to - mark->from) * makam::MANDAL_CENTS;
+        const mpe::pitch_level_t offset = static_cast<mpe::pitch_level_t>(std::lround(cents / 100.0 * mpe::PITCH_LEVEL_STEP));
+        const mpe::percentage_t hold = static_cast<mpe::percentage_t>(mpe::HUNDRED_PERCENT * makam::GLIDE_HOLD);
+
+        mpe::ArticulationMeta meta(ArticulationType::Multibend);
+        meta.timestamp = noteCtx.timestamp;
+        meta.overallDuration = noteCtx.duration;
+        noteCtx.articulations.emplace(ArticulationType::Multibend, mpe::ArticulationAppliedData(std::move(meta), 0, mpe::HUNDRED_PERCENT));
+
+        mpe::PitchCurve curve;
+        curve.emplace(0, 0);
+        curve.emplace(hold, 0);
+        curve.emplace(mpe::HUNDRED_PERCENT, offset);
+        result.emplace_back(buildNoteEvent(noteCtx, curve));
+        return;
+    }
 
     if (noteCtx.articulations.contains(ArticulationType::DiscreteGlissando)) {
         GlissandosRenderer::renderDiscreteGlissando(note, noteCtx, result);

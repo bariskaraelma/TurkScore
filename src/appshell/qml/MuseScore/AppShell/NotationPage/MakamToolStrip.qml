@@ -73,7 +73,7 @@ Item {
             { id: "thm", title: "THM", drawn: "thm",
               description: "Halk müziği (TRT) donanımları yanda açılır: rakam koma sayısıdır (♭2 = 2 koma bemol). Ölçüyü seçip donanıma tıklayın" },
             { id: "duyum", title: "Duyum", drawn: "ear",
-              description: "Notanın duyumunu natürele göre mandalla verir: −2 natürelden 2 mandal pest, +5 natürelden 5 mandal tiz, ±0 natürel (makam akordunun yerine geçer). İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
+              description: "Notanın duyumunu natürele göre mandalla verir: −2 natürelden 2 mandal pest, +5 natürelden 5 mandal tiz, ±0 natürel (makam akordunun yerine geçer); 0~−4 natürelden başlar, notanın üçte birinden sonra 4 mandal peste kayar. İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
             { id: "barline", title: "Ölçü çizgisi", drawn: "barline",
               description: "Ölçü çizgileri" }
         ],
