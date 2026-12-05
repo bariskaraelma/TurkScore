@@ -87,6 +87,56 @@ int nearestStep(int degree, int reference)
     return degree + 7 * octave;
 }
 
+//! where the writing starts: the measure of the selection; with nothing selected, on the first
+//! staff that is not the usul's, the first measure, or the one after the last measure with notes
+//! (the user: "hiç ölçü seçilmezse 1. ölçüden … yazılı ölçüler varsa sıradaki boş ölçüden");
+//! false if no measure is left
+bool passageStart(mu::engraving::Score* score, mu::engraving::Fraction& tick, mu::engraving::staff_idx_t& staffIdx,
+                  bool& selected)
+{
+    using namespace mu::engraving;
+
+    const Selection& selection = score->selection();
+    selected = true;
+    if (selection.isRange()) {
+        tick = selection.tickStart();
+        staffIdx = selection.staffStart();
+        return true;
+    }
+    if (EngravingItem* item = selection.element()) {
+        tick = item->tick();
+        staffIdx = item->staffIdx();
+        return true;
+    }
+
+    selected = false;
+    Measure* first = score->firstMeasure();
+    if (!first) {
+        return false;
+    }
+    staffIdx = 0;
+    while (staffIdx + 1 < score->nstaves() && score->staff(staffIdx)->isDrumStaff(first->tick())) {
+        ++staffIdx;
+    }
+    Measure* next = first;
+    for (Measure* m = first; m; m = m->nextMeasure()) {
+        bool notes = false;
+        for (Segment* s = m->first(SegmentType::ChordRest); s && !notes; s = s->next(SegmentType::ChordRest)) {
+            for (track_idx_t t = staff2track(staffIdx); t < staff2track(staffIdx) + VOICES && !notes; ++t) {
+                notes = s->element(t) && s->element(t)->isChord();
+            }
+        }
+        if (notes) {
+            next = m->nextMeasure();
+        }
+    }
+    if (!next) {
+        return false;
+    }
+    tick = next->tick();
+    return true;
+}
+
 //! a note (step >= 0) or a rest (step < 0) at tick, lasting duration; ties over the barlines
 bool putNoteRest(mu::engraving::Score* score, mu::engraving::track_idx_t track, const mu::engraving::Fraction& tick,
                  const mu::engraving::Fraction& duration, int step)
@@ -319,7 +369,7 @@ void BonaModel::load()
         emit micNameChanged();
         setStatusText(m_syllables.empty() && !m_speechAvailable
                       ? QString("Önce Heceleri öğret'e basıp heceleri bir kez söyleyin; öğretmeden yalnız ritim yazılır (notalar La).")
-                      : QString("Yazmaya başlanacak ölçüyü seçin, sonra Kaydet'e basın. "
+                      : QString("Kaydet'e basın (seçili ölçüden, seçim yoksa sıradaki boş ölçüden yazılır). "
                                 "Bir ölçü sayılır, sonra metronomla birlikte okuyun. Ya da bir ses dosyası yükleyin."));
     } else {
         setStatusText(QString::fromStdString(error) + " Ses dosyası yükleyebilirsiniz.");
@@ -488,17 +538,11 @@ bool BonaModel::selectPassage(QString& error)
         return false;
     }
 
-    const Selection& selection = score->selection();
     Fraction tick;
     staff_idx_t staffIdx = 0;
-    if (selection.isRange()) {
-        tick = selection.tickStart();
-        staffIdx = selection.staffStart();
-    } else if (EngravingItem* item = selection.element()) {
-        tick = item->tick();
-        staffIdx = item->staffIdx();
-    } else {
-        error = "Önce yazmaya başlanacak ölçüyü seçin (ölçünün boş bir yerine tıklayın).";
+    bool selected = true;
+    if (!passageStart(score, tick, staffIdx, selected)) {
+        error = "Boş ölçü kalmadı. Ölçü ekleyin ya da yazmaya başlanacak ölçüyü seçin.";
         return false;
     }
     Measure* measure = score->tick2measure(tick);
@@ -626,25 +670,17 @@ void BonaModel::updatePassage()
 {
     using namespace mu::engraving;
 
-    // where the writing would start: the selection, else the first measure of the first staff
+    // where the writing would start: the selection, else the next empty measure (passageStart)
     QString passage;
     QStringList advice;
     INotationPtr notation = globalContext()->currentNotation();
     Score* score = notation ? notation->elements()->msScore() : nullptr;
-    if (score && score->firstMeasure()) {
-        const Selection& selection = score->selection();
-        Fraction tick = score->firstMeasure()->tick();
-        staff_idx_t staffIdx = 0;
-        bool selected = true;
-        if (selection.isRange()) {
-            tick = selection.tickStart();
-            staffIdx = selection.staffStart();
-        } else if (EngravingItem* item = selection.element()) {
-            tick = item->tick();
-            staffIdx = item->staffIdx();
-        } else {
-            selected = false;
-        }
+    Fraction tick;
+    staff_idx_t staffIdx = 0;
+    bool selected = true;
+    if (score && !passageStart(score, tick, staffIdx, selected)) {
+        passage = "Boş ölçü kalmadı: ölçü ekleyin ya da bir ölçü seçin.";
+    } else if (score) {
         Measure* measure = score->tick2measure(tick);
         Staff* staff = score->staff(staffIdx);
         if (measure && staff) {
@@ -681,7 +717,7 @@ void BonaModel::updatePassage()
             }
 
             passage = QString("%1%2. ölçü · Usul: %3 · Donanım: %4")
-                      .arg(selected ? QString() : QString("Seçim yok: "))
+                      .arg(selected ? QString() : QString("Seçim yok, sıradaki boş ölçü: "))
                       .arg(measure->no() + 1)
                       .arg(usul, donanim.isEmpty() ? QString("yok") : donanim);
         }
