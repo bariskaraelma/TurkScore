@@ -82,6 +82,7 @@ class BonaModel : public QObject, public muse::Contextable, public muse::async::
     Q_PROPERTY(bool taught READ taught NOTIFY taughtChanged)
     Q_PROPERTY(bool speechAvailable READ speechAvailable NOTIFY speechAvailableChanged)
     Q_PROPERTY(QString namesText READ namesText WRITE setNamesText NOTIFY namesTextChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
 
     muse::ContextInject<context::IGlobalContext> globalContext = { this };
     muse::ContextInject<playback::IPlaybackController> playbackController = { this };
@@ -106,6 +107,7 @@ public:
     bool taught() const;
     bool speechAvailable() const;   // the TurkScore Bona package is installed
     QString namesText() const;      // the names heard (or corrected): "do re mi"
+    double progress() const;        // of the speech recognition, 0..1
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void toggleRecording();
@@ -137,6 +139,7 @@ signals:
     void taughtChanged();
     void speechAvailableChanged();
     void namesTextChanged();
+    void progressChanged();
 
 private:
     void start();
@@ -145,7 +148,11 @@ private:
     void analyzeAndWrite();
     void finishTeaching();
     bool undoLastWrite();
+    bool canUndoWrite() const;
     void updateCanUndo();
+    void setProgress(double progress);
+    void onSpeechOutput();
+    void onSpeechProgress();
     void onTimer();
     void onPlaybackPosition(double pos, int tick);
     bool selectPassage(QString& error);   // the measure and the staff of the selection
@@ -173,6 +180,14 @@ private:
     QString m_speechProgram;           // whisper-cli of the TurkScore Bona package
     QString m_speechModel;
     std::unique_ptr<QProcess> m_speechProcess;
+    QElapsedTimer m_speechClock;
+    QTimer m_progressTimer;
+    double m_progress = 0.0;
+    int m_reportedPercent = 0;           // printed by whisper-cli (each 30 s window)
+    double m_speechSecsPerSec = 0.7;     // how long the recognition takes per second of sound (learnt)
+    QByteArray m_speechOut;              // what whisper-cli printed and was not read yet
+    QString m_heardSoFar;                // the text of the windows recognized so far
+    double m_analysisEndSecs = 0.0;      // > 0: write only the sound up to here (while it is still recognized)
     std::vector<std::string> m_names;  // heard by the speech recognition (or corrected); empty: by sound colour
     QString m_namesText;
     double m_level = 0.0;

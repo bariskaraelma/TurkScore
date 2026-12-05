@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QThread>
@@ -167,6 +168,8 @@ BonaModel::BonaModel(QObject* parent)
 {
     m_timer.setInterval(50);
     connect(&m_timer, &QTimer::timeout, this, &BonaModel::onTimer);
+    m_progressTimer.setInterval(250);
+    connect(&m_progressTimer, &QTimer::timeout, this, &BonaModel::onSpeechProgress);
 }
 
 BonaModel::~BonaModel()
@@ -177,6 +180,7 @@ BonaModel::~BonaModel()
 void BonaModel::close()
 {
     m_timer.stop();
+    m_progressTimer.stop();
     if (m_speechProcess) {
         m_speechProcess->disconnect(this);
         m_speechProcess->kill();
@@ -513,8 +517,14 @@ void BonaModel::transcribeOrAnalyze()
         "--prompt", QString::fromUtf8(SPEECH_PROMPT),
         "-t", QString::number(threads),
         // not -nt: without timestamps Whisper leaves out most of a long recording (52 s: 11 of 98 names)
-        "-np", "-otxt", "-of", textBase,
+        "-np", "-pp", "-otxt", "-of", textBase,
     };
+    m_speechOut.clear();
+    m_heardSoFar.clear();
+    m_reportedPercent = 0;
+    setProgress(0.0);
+    connect(m_speechProcess.get(), &QProcess::readyReadStandardOutput, this, [this]() { onSpeechOutput(); });
+    connect(m_speechProcess.get(), &QProcess::readyReadStandardError, this, [this]() { onSpeechOutput(); });
     connect(m_speechProcess.get(), &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
         onTranscribed(status == QProcess::NormalExit && exitCode == 0);
     });
@@ -531,8 +541,81 @@ void BonaModel::transcribeOrAnalyze()
 
     setState("transcribing");
     setCountText("");
-    setStatusText("Heceler dinleniyor (konuşma tanıma)… Kaydın uzunluğuna göre birkaç saniye ya da birkaç dakika sürer.");
+    setStatusText("Heceler dinleniyor (konuşma tanıma)… Okundukça ölçülere yazılır.");
+    m_speechClock.start();
+    m_progressTimer.start();
     m_speechProcess->start(m_speechProgram, args);
+}
+
+double BonaModel::progress() const
+{
+    return m_progress;
+}
+
+void BonaModel::setProgress(double progress)
+{
+    if (m_progress != progress) {
+        m_progress = progress;
+        emit progressChanged();
+    }
+}
+
+void BonaModel::onSpeechProgress()
+{
+    // whisper-cli tells its progress only at the end of each 30 s window: between them the time
+    // it took before per second of sound
+    const double soundSecs = double(m_samples.size()) / bona::MicRecorder::SAMPLE_RATE;
+    const double expected = std::max(1.0, soundSecs * m_speechSecsPerSec);
+    const double byTime = std::min(0.95, m_speechClock.elapsed() / 1000.0 / expected);
+    setProgress(std::max(m_progress, std::max(byTime, 0.95 * m_reportedPercent / 100.0)));
+}
+
+void BonaModel::onSpeechOutput()
+{
+    if (!m_speechProcess) {
+        return;
+    }
+    // "whisper_print_progress_callback: progress =  54%"
+    const QString err = QString::fromUtf8(m_speechProcess->readAllStandardError());
+    static const QRegularExpression progressLine("progress\\s*=\\s*(\\d+)%");
+    for (auto it = progressLine.globalMatch(err); it.hasNext();) {
+        m_reportedPercent = std::max(m_reportedPercent, it.next().captured(1).toInt());
+    }
+
+    // "[00:00:00.000 --> 00:00:29.000]   do re mi …": a window recognized; what was sung up to its
+    // end is written at once (the next one writes it again, longer)
+    m_speechOut += m_speechProcess->readAllStandardOutput();
+    static const QRegularExpression segmentLine("^\\[(\\d+):(\\d+):([\\d.]+) --> (\\d+):(\\d+):([\\d.]+)\\]\\s*(.*)$");
+    int newline;
+    bool heardMore = false;
+    double endSecs = 0.0;
+    while ((newline = m_speechOut.indexOf('\n')) >= 0) {
+        const QString line = QString::fromUtf8(m_speechOut.left(newline)).trimmed();
+        m_speechOut.remove(0, newline + 1);
+        const QRegularExpressionMatch match = segmentLine.match(line);
+        if (match.hasMatch()) {
+            m_heardSoFar += " " + match.captured(7);
+            endSecs = match.captured(4).toInt() * 3600.0 + match.captured(5).toInt() * 60.0 + match.captured(6).toDouble();
+            heardMore = true;
+        }
+    }
+    const double soundSecs = double(m_samples.size()) / bona::MicRecorder::SAMPLE_RATE;
+    if (!heardMore || endSecs >= soundSecs - 0.5) {
+        return;   // the last window: written when the recognition ends
+    }
+    std::vector<std::string> names = bona::namesFromText(m_heardSoFar.toStdString());
+    if (names.size() < 2) {
+        return;
+    }
+    m_names = names;
+    setNamesText(QString::fromStdString(bona::namesToText(m_names)));
+    if (m_hasWritten) {
+        undoLastWrite();   // the part written before: again, longer
+    }
+    m_analysisEndSecs = endSecs;
+    analyzeAndWrite();
+    m_analysisEndSecs = 0.0;
+    setStatusText(QString("Heceler dinleniyor… İlk %1 saniye yazıldı, gerisi dinleniyor.").arg(std::lround(endSecs)));
 }
 
 void BonaModel::onTranscribed(bool ok)
@@ -544,7 +627,16 @@ void BonaModel::onTranscribed(bool ok)
         m_speechProcess->disconnect(this);
         m_speechProcess.release()->deleteLater();
     }
+    m_progressTimer.stop();
+    const double soundSecs = double(m_samples.size()) / bona::MicRecorder::SAMPLE_RATE;
+    if (ok && soundSecs > 5.0) {
+        m_speechSecsPerSec = m_speechClock.elapsed() / 1000.0 / soundSecs;
+    }
+    setProgress(1.0);
     setState("idle");
+    if (m_hasWritten) {
+        undoLastWrite();   // what was written while it was recognized: now all of it
+    }
 
     QString text;
     QFile file(tempPath("makam-bona-konusma.txt"));
@@ -578,10 +670,20 @@ void BonaModel::undo()
     }
 }
 
+bool BonaModel::canUndoWrite() const
+{
+    if (!m_hasWritten) {
+        return false;
+    }
+    INotationPtr notation = globalContext()->currentNotation();
+    INotationUndoStackPtr undoStack = notation ? notation->undoStack() : nullptr;
+    return undoStack && notation.get() == m_writtenNotation && undoStack->canUndo()
+           && undoStack->currentStateIndex() == m_writtenUndoIndex;
+}
+
 bool BonaModel::undoLastWrite()
 {
-    updateCanUndo();
-    if (!m_canUndo) {
+    if (!canUndoWrite()) {
         return false;
     }
     dispatcher()->dispatch("undo");
@@ -593,13 +695,7 @@ bool BonaModel::undoLastWrite()
 
 void BonaModel::updateCanUndo()
 {
-    bool can = false;
-    if (m_hasWritten && m_state == "idle") {
-        INotationPtr notation = globalContext()->currentNotation();
-        INotationUndoStackPtr undoStack = notation ? notation->undoStack() : nullptr;
-        can = undoStack && notation.get() == m_writtenNotation && undoStack->canUndo()
-              && undoStack->currentStateIndex() == m_writtenUndoIndex;
-    }
+    const bool can = m_state == "idle" && canUndoWrite();
     if (m_canUndo != can) {
         m_canUndo = can;
         emit canUndoChanged();
@@ -865,9 +961,17 @@ void BonaModel::analyzeAndWrite()
         }
     };
 
+    // While the recognition goes on: the sound up to the end of what it recognized
+    std::vector<float> partSamples;
+    if (m_analysisEndSecs > 0.0) {
+        const size_t end = std::min(m_samples.size(), static_cast<size_t>(m_analysisEndSecs * bona::MicRecorder::SAMPLE_RATE));
+        partSamples.assign(m_samples.begin(), m_samples.begin() + end);
+    }
+    const std::vector<float>& samples = m_analysisEndSecs > 0.0 ? partSamples : m_samples;
+
     if (m_fromFile) {
         // No click: the unit (the smallest note) from the onsets
-        syllables = bona::syllablesOfNames(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
+        syllables = bona::syllablesOfNames(samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
                                            keyKomas, middleStep, &reading);
         findNames();
         unitSecs = bona::estimateUnitSecs(syllables);
@@ -896,7 +1000,7 @@ void BonaModel::analyzeAndWrite()
         const double gridSecs = m_quarterSecs * 4.0 / m_grid;
         minSpacing = std::clamp(0.6 * gridSecs, 0.10, 0.25);
 
-        syllables = bona::syllablesOfNames(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
+        syllables = bona::syllablesOfNames(samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
                                            keyKomas, middleStep, &reading);
 
         // The recording was played at the Bona speed; the time map of the score now has the speed
@@ -1040,7 +1144,10 @@ void BonaModel::analyzeAndWrite()
                 }
             }
             score->undoChangeKeySig(score->staff(m_staffIdx), start, makam::donanimKeySigEvent(donanim));
-            keyKomas = newKey;
+            // the notes against the donanım as the staff reads it (a transposing instrument
+            // writes another one)
+            keyKomas = makam::keySigKomas(score->staff(m_staffIdx)->keySigEvent(start));
+            keyKomas.resize(7, 0);
             keyText = QString(" Sesinizdeki perdeler donanıma yazıldı.");
         }
     }

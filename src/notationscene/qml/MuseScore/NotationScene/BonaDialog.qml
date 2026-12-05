@@ -214,6 +214,17 @@ StyledDialogView {
             wrapMode: Text.WordWrap
         }
 
+        // The speech recognition: how far it is (what it heard is written as it goes)
+        ProgressBar {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
+            visible: root.transcribing
+            from: 0
+            to: 100
+            value: Math.round(bonaModel.progress * 100)
+            progressStatus: Math.round(bonaModel.progress * 100) + "%"
+        }
+
         StyledTextLabel {
             Layout.fillWidth: true
             visible: bonaModel.resultText !== ""
