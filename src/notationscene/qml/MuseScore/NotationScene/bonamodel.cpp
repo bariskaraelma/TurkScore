@@ -67,6 +67,7 @@ constexpr const char* SPEECH_DOWNLOAD_PAGE = "https://github.com/bariskaraelma/T
 constexpr const char* SPEECH_PROMPT = "do re mi fa sol la si";
 constexpr int SPEECH_TIMEOUT_MS = 10 * 60 * 1000;
 constexpr double FILE_MIN_SPACING_SECS = 0.12;
+constexpr int MIN_GRID_VALUE = 16;     // a recording from a file is placed on 16ths at least
 constexpr int WRITE_STEP_MEASURES = 2;   // written on the screen this many measures at a time …
 constexpr int WRITE_STEP_MS = 450;       // … this often
 constexpr int PASSAGE_CHECK_MS = 1000;   // the usul and the donanım of the selection, looked at again
@@ -1105,11 +1106,12 @@ void BonaModel::analyzeAndWrite()
         unitValue = fromCounts > 0 ? fromCounts : bona::unitNoteValue(unitSecs);
 
         // In the measure of the start: the place of each onset and a slowly moving tempo chosen
-        // together, on a grid of at least half the beat (16ths in 5/8)
+        // together, on a grid of at least half the beat and at least 16ths (Kayıt (5) in 4/4 on
+        // 8ths: "si16 la16" written si8 la8, the measure pushed on)
         const Measure* measure = score->tick2measure(startTick);
         const Fraction timesig = measure ? measure->timesig() : Fraction(4, 4);
         const int denominator = std::max(1, timesig.denominator());
-        const int gridValue = std::clamp(std::max(unitValue, 2 * denominator), 4, 64);
+        const int gridValue = std::clamp(std::max({ unitValue, 2 * denominator, MIN_GRID_VALUE }), 4, 64);
         gridTicks = Constants::DIVISION * 4 / gridValue;
         meter.measureUnits = timesig.ticks() / gridTicks;
         meter.unitsPerBeat = std::max(1, Constants::DIVISION * 4 / denominator / gridTicks);

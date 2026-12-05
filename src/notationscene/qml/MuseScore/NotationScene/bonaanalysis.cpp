@@ -1468,6 +1468,9 @@ constexpr double SUNG_FIT = 0.6;           // this share of the named notes fit:
 constexpr int SUNG_MIN_NOTES = 4;
 constexpr double SUNG_STEADY = 0.5;        // and this share hold a steady pitch
 constexpr double ALTER_SEMIS = 0.7;        // this far from the donanım (after the local tuning): an accidental
+constexpr double REACH_SEMIS = 0.1;         // an accidental: sung at the other perde, this near or beyond
+                                            // (Kayıt (5): a do diyez sung 0.77 low, 4 komas being 0.91,
+                                            // written natural; the user: "çok sade düşün")
                                            // (0.6: a flat la of Kayıt (3) got a bakiye bemol)
 constexpr double MAX_ALTER_KOMAS = 6.5;    // farther: a wrong pitch or name, the donanım stays
 constexpr double SHORT_ALTER_SECS = 0.3;   // a shorter note (a fast run overshoots) …
@@ -1738,7 +1741,12 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
                 }
             }
             if (!renamed) {
-                reading.pitches[i].koma = nearestAlteration(komas[degree] + offKomas, writtenKomas[degree]);
+                // the other perde, written only if the voice reached it
+                const int other = nearestAlteration(komas[degree] + offKomas, writtenKomas[degree]);
+                const double toOther = (other - komas[degree]) * SEMIS_PER_KOMA;
+                if (off * toOther > 0.0 && std::abs(off) >= std::abs(toOther) - REACH_SEMIS) {
+                    reading.pitches[i].koma = other;
+                }
             }
         }
     }
