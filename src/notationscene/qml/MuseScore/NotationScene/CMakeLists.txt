@@ -321,6 +321,7 @@ target_include_directories(notationscene_qml PRIVATE ${CMAKE_SOURCE_DIR}/thirdpa
 
 target_link_libraries(notationscene_qml PRIVATE
     muse::uicomponents_qml
+    Qt::Network  # Makam: Bona looks for a newer speech package (bonamodel.cpp)
 )
 if (OS_IS_WIN)
     # Makam: Bona reads m4a sound files through Media Foundation

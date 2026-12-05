@@ -32,7 +32,7 @@ import MuseScore.NotationScene
 StyledDialogView {
     id: root
 
-    title: "Bona: sesle nota girişi"
+    title: "Solfej: sesle nota girişi"
 
     contentWidth: 580
     contentHeight: content.implicitHeight
@@ -317,6 +317,27 @@ StyledDialogView {
                     onClicked: {
                         bonaModel.applyNames()
                     }
+                }
+            }
+        }
+
+        // A newer speech recognition package on GitHub
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: bonaModel.speechAvailable && bonaModel.speechUpdateText !== ""
+
+            StyledTextLabel {
+                Layout.fillWidth: true
+                text: bonaModel.speechUpdateText
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.WordWrap
+            }
+
+            FlatButton {
+                text: "İndir"
+                onClicked: {
+                    bonaModel.downloadSpeech()
                 }
             }
         }

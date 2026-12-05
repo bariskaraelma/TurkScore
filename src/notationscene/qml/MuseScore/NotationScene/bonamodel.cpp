@@ -19,12 +19,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextStream>
@@ -65,6 +72,12 @@ const muse::Settings::Key BONA_SYLLABLES_KEY("makam", "makam/bonaSyllables");
 // next to the program
 constexpr const char* SPEECH_DOWNLOAD_PAGE = "https://github.com/bariskaraelma/TurkScore/releases";
 constexpr const char* SPEECH_PROMPT = "do re mi fa sol la si";
+// its releases: tagged "bona-<sürüm>", never marked latest (that is TurkScore's own, "turkscore-…");
+// the installed one says its version in bona/surum.txt
+constexpr const char* SPEECH_RELEASES_API = "https://api.github.com/repos/bariskaraelma/TurkScore/releases?per_page=50";
+constexpr const char* SPEECH_TAG_PREFIX = "bona-";
+constexpr const char* SPEECH_VERSION_FILE = "surum.txt";
+constexpr int SPEECH_UPDATE_TIMEOUT_MS = 15000;
 constexpr int SPEECH_TIMEOUT_MS = 10 * 60 * 1000;
 constexpr double FILE_MIN_SPACING_SECS = 0.12;
 constexpr int MIN_GRID_VALUE = 16;     // a recording from a file is placed on 16ths at least
@@ -79,6 +92,21 @@ constexpr double MAX_SPEED = 3.0;
 
 constexpr int LA_STEP = 5 * 7 + 5;   // La of the middle octave (A4): the pitch without taught syllables
 constexpr int MIDDLE_LINE = 4;       // staff position of the middle line (half spaces from the top line)
+
+//! "1.2" newer than "1.1" (missing parts are 0)
+bool isNewerVersion(const QString& a, const QString& b)
+{
+    const QStringList x = a.split(u'.');
+    const QStringList y = b.split(u'.');
+    for (qsizetype i = 0; i < std::max(x.size(), y.size()); ++i) {
+        const int p = i < x.size() ? x[i].toInt() : 0;
+        const int q = i < y.size() ? y[i].toInt() : 0;
+        if (p != q) {
+            return p > q;
+        }
+    }
+    return false;
+}
 
 //! the step of a degree (do 0 … si 6) nearest to the reference step
 int nearestStep(int degree, int reference)
@@ -354,6 +382,9 @@ void BonaModel::load()
     m_speechAvailable = QFileInfo::exists(program) && !model.isEmpty();
     m_speechProgram = program;
     m_speechModel = model;
+    QFile versionFile(dir.filePath(SPEECH_VERSION_FILE));
+    m_speechVersion = versionFile.open(QIODevice::ReadOnly) ? QString::fromUtf8(versionFile.readAll()).trimmed() : QString("0");
+    checkSpeechUpdate();
 
     updatePassage();
     m_passageTimer.start();
@@ -524,7 +555,61 @@ void BonaModel::applyNames()
 
 void BonaModel::downloadSpeech()
 {
-    interactive()->openUrl(QUrl(QString::fromUtf8(SPEECH_DOWNLOAD_PAGE)));
+    interactive()->openUrl(QUrl(m_speechReleaseUrl.isEmpty() ? QString::fromUtf8(SPEECH_DOWNLOAD_PAGE) : m_speechReleaseUrl));
+}
+
+QString BonaModel::speechUpdateText() const
+{
+    return m_speechUpdateText;
+}
+
+void BonaModel::checkSpeechUpdate()
+{
+    // each time the window opens (the user: "solfej butonu yeni güncellemeleri tarasın"); without a
+    // connection nothing is said
+    auto* manager = new QNetworkAccessManager(this);
+    QNetworkRequest request{ QUrl(QString::fromUtf8(SPEECH_RELEASES_API)) };
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("TurkScore"));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setTransferTimeout(SPEECH_UPDATE_TIMEOUT_MS);
+    QNetworkReply* reply = manager->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, manager, reply]() {
+        reply->deleteLater();
+        manager->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            return;
+        }
+        QString newest;
+        QString url;
+        const QJsonArray releases = QJsonDocument::fromJson(reply->readAll()).array();
+        for (const QJsonValue& value : releases) {
+            const QJsonObject release = value.toObject();
+            const QString tag = release.value("tag_name").toString();
+            if (!tag.startsWith(QString::fromUtf8(SPEECH_TAG_PREFIX)) || release.value("draft").toBool()
+                || release.value("prerelease").toBool()) {
+                continue;
+            }
+            const QString version = tag.mid(static_cast<int>(std::strlen(SPEECH_TAG_PREFIX)));
+            const QString page = release.value("html_url").toString();
+            if ((newest.isEmpty() || isNewerVersion(version, newest)) && page.startsWith("https://github.com/")) {
+                newest = version;
+                url = page;
+            }
+        }
+        if (newest.isEmpty()) {
+            return;
+        }
+        m_speechReleaseUrl = url;
+        const QString text = m_speechAvailable && isNewerVersion(newest, m_speechVersion)
+                             ? QString("Konuşma tanıma paketinin yeni sürümü var: %1 (kurulu: %2). İndirip zip'i TurkScore zip'ini "
+                                       "çıkardığınız yere çıkarın, TurkScore'u yeniden başlatın.")
+                             .arg(newest, m_speechVersion)
+                             : QString();
+        if (text != m_speechUpdateText) {
+            m_speechUpdateText = text;
+            emit speechUpdateChanged();
+        }
+    });
 }
 
 bool BonaModel::selectPassage(QString& error)
@@ -579,7 +664,7 @@ void BonaModel::loadFile()
         "Ses dosyaları (*.wav *.mp3 *.flac *.m4a *.aac *.mp4 *.wma)",
         "Bütün dosyalar (*)",
     };
-    const muse::io::path_t path = interactive()->selectOpeningFileSync("Bona: ses dosyası yükle", "", filter);
+    const muse::io::path_t path = interactive()->selectOpeningFileSync("Solfej: ses dosyası yükle", "", filter);
     if (path.empty()) {
         return;
     }
@@ -831,7 +916,7 @@ void BonaModel::reanalyze()
 void BonaModel::undo()
 {
     if (undoLastWrite()) {
-        setStatusText("Bona'nın son yazdığı geri alındı. Yeniden kaydedebilirsiniz.");
+        setStatusText("Solfej'in son yazdığı geri alındı. Yeniden kaydedebilirsiniz.");
         m_resultText.clear();
         emit resultTextChanged();
     }
@@ -1363,7 +1448,7 @@ void BonaModel::writePlan(int measures)
     const Fraction limit = limitMeasure ? limitMeasure->tick() : score->endTick();
 
     INotationUndoStackPtr undoStack = notation->undoStack();
-    undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Bona"));
+    undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Solfej"));
 
     for (const bona::QuantizedNote& n : notes) {
         const Fraction tick = start + Fraction::fromTicks(n.tick);

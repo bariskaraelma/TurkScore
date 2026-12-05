@@ -219,7 +219,8 @@ inline void checkForUpdateLater(const std::shared_ptr<muse::IInteractive>& inter
             }
             const QJsonObject release = QJsonDocument::fromJson(reply->readAll()).object();
             const QString tag = release.value(QStringLiteral("tag_name")).toString();
-            if (tag.isEmpty() || release.value(QStringLiteral("draft")).toBool() || release.value(QStringLiteral("prerelease")).toBool()) {
+            // only TurkScore's own releases ("bona-…" is the speech package, see bonamodel.cpp)
+            if (!tag.startsWith(QStringLiteral("turkscore-")) || release.value(QStringLiteral("draft")).toBool() || release.value(QStringLiteral("prerelease")).toBool()) {
                 return;
             }
             if (!isNewerVersion(tag, currentVersion())) {

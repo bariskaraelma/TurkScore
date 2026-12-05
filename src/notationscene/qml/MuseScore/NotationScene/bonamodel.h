@@ -81,6 +81,7 @@ class BonaModel : public QObject, public muse::Contextable, public muse::async::
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
     Q_PROPERTY(bool taught READ taught NOTIFY taughtChanged)
     Q_PROPERTY(bool speechAvailable READ speechAvailable NOTIFY speechAvailableChanged)
+    Q_PROPERTY(QString speechUpdateText READ speechUpdateText NOTIFY speechUpdateChanged)
     Q_PROPERTY(QString namesText READ namesText WRITE setNamesText NOTIFY namesTextChanged)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString passageText READ passageText NOTIFY passageChanged)
@@ -108,6 +109,7 @@ public:
     bool canUndo() const;
     bool taught() const;
     bool speechAvailable() const;   // the TurkScore Bona package is installed
+    QString speechUpdateText() const;   // a newer TurkScore Bona package on GitHub, if any
     QString namesText() const;      // the names heard (or corrected): "do re mi"
     double progress() const;        // of the speech recognition, 0..1
     QString passageText() const;    // the usul and the donanım where the writing starts
@@ -142,6 +144,7 @@ signals:
     void canUndoChanged();
     void taughtChanged();
     void speechAvailableChanged();
+    void speechUpdateChanged();
     void namesTextChanged();
     void progressChanged();
     void passageChanged();
@@ -166,6 +169,7 @@ private:
     bool selectPassage(QString& error);   // the measure and the staff of the selection
     void transcribeOrAnalyze();
     void onTranscribed(bool ok);
+    void checkSpeechUpdate();   // asks GitHub for the newest "bona-<sürüm>" release
 
     void setState(const QString& state);
     void setStatusText(const QString& text);
@@ -187,6 +191,9 @@ private:
     bool m_speechAvailable = false;
     QString m_speechProgram;           // whisper-cli of the TurkScore Bona package
     QString m_speechModel;
+    QString m_speechVersion;           // bona/surum.txt of the installed package ("0" without it)
+    QString m_speechUpdateText;
+    QString m_speechReleaseUrl;        // the page of the newest package release, once known
     std::unique_ptr<QProcess> m_speechProcess;
     QElapsedTimer m_speechClock;
     QTimer m_progressTimer;
