@@ -103,14 +103,17 @@ Bizim eklediğimiz her şey `Makam:` yorumuyla işaretlidir. Aramak için: `git 
   - Dizek aralığı: dizeğin solundaki tutamak (⇕) sürüklenir. Ctrl ile yalnız o satır değişir (sabit spacer); Ctrl'siz bütün satırlar değişir (dizek `userDist` ya da `minSystemDistance`). Klavye: Alt+PgUp/PgDown, Ctrl+Alt+PgUp/PgDown. İlk kullanımda dikey yayma kapanır.
   - Satır genişliği: son ölçünün sağındaki tutamak (⇔) satırın sonuna yatay çerçeve + satır sonu koyar ve çerçevenin genişliğini değiştirir. Çift tıklama ya da Yerleşim paletindeki "Satır sonu (yaslamasız)" (`makam-line-end`) satırı doğal genişliğe getirir. Hepsi MuseScore'un kendi öğeleri, dosya uyumlu kalır.
   - Notasyon görünümü hover olaylarını her kipte alır (tutamak imleci için).
-- **Bona (sesle nota girişi), 1. aşama: yalnız ritim, bütün notalar La:**
+- **Bona (sesle nota girişi):** nota adları ritimle, perdesiz söylenir (bona); program heceleri bulur, adlarını tanır, perdesiyle ve ritmiyle yazar.
   - Komut `makam-bona`. Araç çubuğunda ve Araçlar menüsünde. Pencere: `BonaDialog.qml`, model `bonamodel.*` (`src/notationscene/qml/MuseScore/NotationScene/`).
-  - Akış: ölçü seçilir → Kaydet. Metronom ve sayım geçici açılır, çalma seçili ölçüden başlar. Dur'a basınca heceler bulunur, ızgaraya (8'lik/16'lık) oturtulur ve tek geri alma adımında yazılır.
+  - Akış: ölçü seçilir → Kaydet. Metronom ve sayım geçici açılır, çalma seçili ölçüden **Bona temposunda** başlar (♩ = 75 varsayılan, kullanıcı seçti; ayar `makam/bonaTempo`; çalma hızı `setTempoMultiplier` ile geçici değişir, eserin tempo işareti değişmez, kayıttan sonra eski hız döner). Dur'a basınca heceler bulunur, ızgaraya (8'lik/16'lık) oturtulur ve tek geri alma adımında yazılır.
+  - **Geri al** düğmesi Bona'nın son yazdığını geri alır (geri alma yığınının en üstünde hâlâ o varsa: `m_writtenUndoIndex`). Yeniden çözümle önce son yazılanı geri alıp yerine yazar.
   - Mikrofon: `bonarecorder.*`, miniaudio 0.11.22 (`thirdparty/miniaudio/`, tek başlık). 16 kHz mono. Aygıt kendi iş parçacığında açılıp kapanır, çünkü miniaudio COM'u dengesiz kapatıyor.
-  - Çözümleme: `bonaanalysis.*`. Enerji eşiği + seslilik (otokorelasyon) + legato çukurları; `quantize()` nicemleme.
-  - Zaman eşleme: mikrofon zamanı − çalma konumu farklarının ortancası, sonra `secToTick`. "Gecikme" (varsayılan 190 ms, ayar `makam/bonaLatencyMs`) ses kartı gecikmesini düşer. Vuruştan az önce söylenen hece eksiye taşar ve vuruşa yuvarlanır.
-  - Son kayıt ve çözümlemesi: `%TEMP%\makam-bona-son.wav` / `.txt` (hata ayıklama için).
-  - Kullanıcı testi: ilk denemede notalar 16'lık geç yazıldı (gecikme 60 → 190 yapıldı), sonra ilk hece düştü (düzeltildi). Son düzeltme kurulu ama mikrofonla henüz denenmedi.
+  - Hece bulma (`bonaanalysis.cpp`, `findSyllables`): enerji eşiği + seslilik (otokorelasyon); 50 ms'ye kadar kesinti heceyi bölmez. Bir ses akışı içinde hece başı ünsüzdeki kısılmadır: 6 dB'lik kısılma tek başına, 1,5 dB'lik kısılma ses rengi değişimiyle (MFCC, önceki/sonraki 40 ms farkı ≥ 20) birlikte; kısılma 120 ms içindeki en alçak nokta olmalı, en derinler önce seçilir, aralarında en az `minSpacing` (ızgara biriminin %60'ı, 0,10–0,25 sn). Neden: kullanıcının "do re mi fa8 mi8" kaydında d, r, m'de ses kesilmiyordu, eski 6 dB kuralı 5 heceden 2'sini buluyordu (2026-12-05).
+  - **Hece tanıma:** kullanıcı bir kez "Heceleri öğret"e basıp do re mi fa sol la si'yi ayrı ayrı söyler (7 ya da katları; yakın parçalar birleştirilir). Her hecenin ünlüsü (orta yarının ortalama MFCC'si) örnek olarak `makam/bonaSyllables` ayarında saklanır (binde bir tamsayı, yerelden bağımsız). Kayıtta ünlü en yakın örnekten bulunur; do/sol, mi/si, la/fa ayrımını ünlüden önceki hışırtı (s, f: sessiz, 3 kHz üstü baskın, çok sıfır geçişi) yapar, eşik öğretmede bulunur (varsayılan 6 kare). Öğretilmemişse notalar La.
+  - Perde: tanınan derece (do 0 … si 6), bir önceki notaya en yakın oktavda; ilk nota dizeğin orta çizgisine en yakın. Arıza donanımdan gelir (`noteValForPosition`, fareyle girişteki yol).
+  - Zaman eşleme: mikrofon zamanı − çalma konumu farklarının ortancası, sonra `secToTick` (kayıttaki hız / şimdiki hız ölçeğiyle, yeniden çözümlede hız eski haline dönmüş olur). "Gecikme" (varsayılan 190 ms, ayar `makam/bonaLatencyMs`) ses kartı gecikmesini düşer. **Klikle örtüştürme** (`alignmentOffset`): hece başlarının ızgara birimine göre dairesel ortalaması kayıttaki sabit geç/erken kalmadır (en az 3 hece, uyum ≥ 0,5, en çok birimin %40'ı); düşülür ve pencerede ms olarak yazılır.
+  - Son kayıt ve çözümlemesi: `%TEMP%\makam-bona-son.wav` / `.txt`, öğretme kaydı `makam-bona-ogret.wav` (hata ayıklama için). Analiz yalnız std kullanır; programdan ayrı denemek için küçük bir test programıyla (bonaanalysis.cpp + WAV okuyucu, `cl /std:c++17 /utf-8`) derlenebilir.
+  - Denendi: kullanıcının kaydında 5 hece ve 4 4 4 8 8 çıktı. Windows'un İngilizce yapay sesiyle öğretme + tanıma: 6/6 ve 7/8 doğru. Kullanıcının kendi sesiyle tanıma henüz denenmedi.
 
 - **Finale benzeri arayüz** (Tercihler > Görünüm > Arayüz; ayar `makam/interface` = `musescore` | `finale`, varsayılan Finale: ayar yoksa Finale, yalnız `musescore` yazılıysa MuseScore):
   - Notanın solunda iki sütunlu, gruplu araç çubuğu: `src/appshell/qml/MuseScore/AppShell/NotationPage/MakamToolStrip.qml`. `NotationPage.qml` içinde `central` bir Item oldu: araç çubuğu + NotationView.
@@ -173,7 +176,7 @@ Bizim eklediğimiz her şey `Makam:` yorumuyla işaretlidir. Aramak için: `git 
 ## Sıradaki işler
 
 1. **Sesle nota girişi**:
-   - Bona 1. aşama (ritim) yapıldı; yukarıya bakın. Sırada: "Gecikmeyi ölç" düğmesi, 2. aşama hece tanıma (do-re-mi → perde).
+   - Bona: ritim, hece tanıma (öğretmeli), perde, Bona temposu, klikle örtüştürme ve Geri al yapıldı; yukarıya bakın. Kullanıcının sesiyle tanıma denenecek.
    - Sonra Ezgili solfej (perde takibi), aynı kayıt ve nicemleme altyapısıyla.
 2. Makam akordu için "Bu esere kaydet". (Makam başına "Diziyi dinle" yapıldı; sırada: yeni pencerede kendiliğinden çalma.)
 3. Sağ sütunda Claude paneli (sonra).

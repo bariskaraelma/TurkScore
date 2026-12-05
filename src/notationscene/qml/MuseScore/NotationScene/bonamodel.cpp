@@ -29,11 +29,13 @@
 #include "types/translatablestring.h"
 
 #include "engraving/dom/chordrest.h"
+#include "engraving/dom/clef.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
 #include "engraving/dom/staff.h"
+#include "engraving/dom/tempo.h"
 #include "engraving/dom/utils.h"
 #include "engraving/types/constants.h"
 
@@ -42,8 +44,23 @@ using namespace mu::notation;
 namespace {
 const muse::Settings::Key BONA_GRID_KEY("makam", "makam/bonaGrid");
 const muse::Settings::Key BONA_LATENCY_KEY("makam", "makam/bonaLatencyMs");
+const muse::Settings::Key BONA_TEMPO_KEY("makam", "makam/bonaTempo");
+const muse::Settings::Key BONA_SYLLABLES_KEY("makam", "makam/bonaSyllables");
 
-constexpr int LA_STEP = 5 * 7 + 5;   // La of the middle octave (A4), the one pitch of stage 1
+constexpr int MIN_TEMPO = 30;
+constexpr int MAX_TEMPO = 200;
+constexpr double MIN_SPEED = 0.1;   // the limits of the playback speed slider
+constexpr double MAX_SPEED = 3.0;
+
+constexpr int LA_STEP = 5 * 7 + 5;   // La of the middle octave (A4): the pitch without taught syllables
+constexpr int MIDDLE_LINE = 4;       // staff position of the middle line (half spaces from the top line)
+
+//! the step of a degree (do 0 … si 6) nearest to the reference step
+int nearestStep(int degree, int reference)
+{
+    const int octave = static_cast<int>(std::lround((reference - degree) / 7.0));
+    return degree + 7 * octave;
+}
 
 //! a note (step >= 0) or a rest (step < 0) at tick, lasting duration; ties over the barlines
 bool putNoteRest(mu::engraving::Score* score, mu::engraving::track_idx_t track, const mu::engraving::Fraction& tick,
@@ -112,7 +129,10 @@ BonaModel::~BonaModel()
 void BonaModel::close()
 {
     m_timer.stop();
-    if (m_state != "idle") {
+    if (m_state == "teaching") {
+        m_mic.endRecording();
+        setState("idle");
+    } else if (m_state != "idle") {
         m_mic.endRecording();
         setState("idle");
         stopPlaybackAndRestore();
@@ -130,14 +150,26 @@ void BonaModel::load()
     if (!latency.isNull()) {
         m_latencyMs = std::clamp(latency.toInt(), -500, 500);
     }
+    const muse::Val tempo = muse::settings()->value(BONA_TEMPO_KEY);
+    if (!tempo.isNull()) {
+        m_tempo = std::clamp(tempo.toInt(), MIN_TEMPO, MAX_TEMPO);
+    }
+    const muse::Val syllables = muse::settings()->value(BONA_SYLLABLES_KEY);
+    if (!syllables.isNull() && !bona::parseModel(syllables.toString(), m_syllables)) {
+        m_syllables = bona::SyllableModel();
+    }
     emit gridChanged();
     emit latencyMsChanged();
+    emit tempoChanged();
+    emit taughtChanged();
 
     std::string error;
     if (m_mic.open(error)) {
         emit micNameChanged();
-        setStatusText("Yazmaya başlanacak ölçüyü seçin, sonra Kaydet'e basın. "
-                      "Bir ölçü sayılır, sonra metronomla birlikte okuyun.");
+        setStatusText(m_syllables.empty()
+                      ? QString("Önce Heceleri öğret'e basıp heceleri bir kez söyleyin; öğretmeden yalnız ritim yazılır (notalar La).")
+                      : QString("Yazmaya başlanacak ölçüyü seçin, sonra Kaydet'e basın. "
+                                "Bir ölçü sayılır, sonra metronomla birlikte okuyun."));
     } else {
         setStatusText(QString::fromStdString(error));
     }
@@ -200,6 +232,31 @@ bool BonaModel::canReanalyze() const
     return m_state == "idle" && !m_samples.empty() && !m_offsets.empty();
 }
 
+int BonaModel::tempo() const
+{
+    return m_tempo;
+}
+
+bool BonaModel::canUndo() const
+{
+    return m_canUndo;
+}
+
+bool BonaModel::taught() const
+{
+    return !m_syllables.empty();
+}
+
+void BonaModel::setTempo(int tempo)
+{
+    tempo = std::clamp(tempo, MIN_TEMPO, MAX_TEMPO);
+    if (m_tempo != tempo) {
+        m_tempo = tempo;
+        muse::settings()->setSharedValue(BONA_TEMPO_KEY, muse::Val(tempo));
+        emit tempoChanged();
+    }
+}
+
 void BonaModel::setGrid(int grid)
 {
     if (grid != 8 && grid != 16) {
@@ -226,7 +283,7 @@ void BonaModel::toggleRecording()
 {
     if (m_state == "idle") {
         start();
-    } else {
+    } else if (m_state != "teaching") {
         finish();
     }
 }
@@ -234,8 +291,92 @@ void BonaModel::toggleRecording()
 void BonaModel::reanalyze()
 {
     if (canReanalyze()) {
+        undoLastWrite();   // in its place, not on top of it
         analyzeAndWrite();
     }
+}
+
+void BonaModel::undo()
+{
+    if (undoLastWrite()) {
+        setStatusText("Bona'nın son yazdığı geri alındı. Yeniden kaydedebilirsiniz.");
+        m_resultText.clear();
+        emit resultTextChanged();
+    }
+}
+
+bool BonaModel::undoLastWrite()
+{
+    updateCanUndo();
+    if (!m_canUndo) {
+        return false;
+    }
+    dispatcher()->dispatch("undo");
+    m_hasWritten = false;
+    m_writtenEndTick = m_startTick;
+    updateCanUndo();
+    return true;
+}
+
+void BonaModel::updateCanUndo()
+{
+    bool can = false;
+    if (m_hasWritten && m_state == "idle") {
+        INotationPtr notation = globalContext()->currentNotation();
+        INotationUndoStackPtr undoStack = notation ? notation->undoStack() : nullptr;
+        can = undoStack && notation.get() == m_writtenNotation && undoStack->canUndo()
+              && undoStack->currentStateIndex() == m_writtenUndoIndex;
+    }
+    if (m_canUndo != can) {
+        m_canUndo = can;
+        emit canUndoChanged();
+    }
+}
+
+void BonaModel::toggleTeaching()
+{
+    if (m_state == "teaching") {
+        finishTeaching();
+        return;
+    }
+    if (m_state != "idle") {
+        return;
+    }
+    if (!m_mic.isOpen()) {
+        std::string error;
+        if (!m_mic.open(error)) {
+            setStatusText(QString::fromStdString(error));
+            return;
+        }
+        emit micNameChanged();
+    }
+    m_mic.beginRecording();
+    setState("teaching");
+    setCountText("do · re · mi · fa · sol · la · si");
+    setStatusText("Heceleri sırayla, her birinin arasında kısa bir sessizlikle, kayıtta okuyacağınız gibi söyleyin. "
+                  "Bitince Dur'a basın.");
+}
+
+void BonaModel::finishTeaching()
+{
+    const std::vector<float> samples = m_mic.endRecording();
+    setState("idle");
+    setCountText("");
+
+    bona::writeWav(tempPath("makam-bona-ogret.wav").toStdString(), samples, bona::MicRecorder::SAMPLE_RATE);
+    const std::vector<bona::Syllable> syllables = bona::findSyllables(samples, bona::MicRecorder::SAMPLE_RATE);
+
+    bona::SyllableModel model;
+    std::string message;
+    if (!bona::trainModel(syllables, model, message)) {
+        setStatusText(QString::fromStdString(message));
+        return;
+    }
+    m_syllables = model;
+    muse::settings()->setSharedValue(BONA_SYLLABLES_KEY, muse::Val(bona::serializeModel(model)));
+    emit taughtChanged();
+    setStatusText(QString::fromStdString(message)
+                  + " Şimdi yazmaya başlanacak ölçüyü seçip Kaydet'e basın. Gerekirse yeniden öğretebilirsiniz.");
 }
 
 void BonaModel::start()
@@ -289,6 +430,21 @@ void BonaModel::start()
     m_startTick = measure->tick().ticks();
     m_staffIdx = staffIdx;
     m_writtenEndTick = m_startTick;
+    m_hasWritten = false;
+    updateCanUndo();
+
+    // The Bona tempo: the playback speed for the recording (the tempo of the score stays)
+    if (playbackController()->isPlaying()) {
+        dispatcher()->dispatch("stop");
+    }
+    const double scoreQuarterBpm = score->tempomap()->tempo(m_startTick).toBPM().val;
+    m_savedSpeed = playbackController()->tempoMultiplier();
+    m_recordSpeed = scoreQuarterBpm > 0.0 ? std::clamp(m_tempo / scoreQuarterBpm, MIN_SPEED, MAX_SPEED) : 1.0;
+    m_restoreSpeed = std::abs(m_recordSpeed - m_savedSpeed) > 1e-6;
+    if (m_restoreSpeed) {
+        playbackController()->setTempoMultiplier(m_recordSpeed);
+    }
+    m_quarterSecs = scoreQuarterBpm > 0.0 ? 60.0 / (scoreQuarterBpm * m_recordSpeed) : 0.8;
 
     const mu::notation::Tempo tempo = globalContext()->currentMasterNotation()->playback()->multipliedTempo(m_startTick);
     m_beatSecs = tempo.valueBpm > 0 ? 60.0 / tempo.valueBpm : 0.75;
@@ -301,10 +457,6 @@ void BonaModel::start()
     m_restoreCountIn = !playbackController()->actionChecked("countin");
     if (m_restoreCountIn) {
         dispatcher()->dispatch("countin");
-    }
-
-    if (playbackController()->isPlaying()) {
-        dispatcher()->dispatch("stop");
     }
 
     // Play from the start of the measure
@@ -359,6 +511,8 @@ void BonaModel::onTimer()
         emit levelChanged();
     }
 
+    updateCanUndo();
+
     if (m_state == "countin" && m_beatSecs > 0.0) {
         const int count = static_cast<int>(m_countClock.elapsed() / 1000.0 / m_beatSecs) + 1;
         setCountText(QString::number(count));
@@ -402,6 +556,10 @@ void BonaModel::stopPlaybackAndRestore()
         dispatcher()->dispatch("countin");
         m_restoreCountIn = false;
     }
+    if (m_restoreSpeed) {
+        playbackController()->setTempoMultiplier(m_savedSpeed);
+        m_restoreSpeed = false;
+    }
 }
 
 void BonaModel::analyzeAndWrite()
@@ -422,17 +580,26 @@ void BonaModel::analyzeAndWrite()
     const double offset = offsets[offsets.size() / 2];
     const double latency = m_latencyMs / 1000.0;
 
+    // Two syllables of one breath are at least 60% of a grid unit apart
+    const double gridSecs = m_quarterSecs * 4.0 / m_grid;
+    const double minSpacing = std::clamp(0.6 * gridSecs, 0.10, 0.25);
+
     bona::AnalysisInfo info;
-    const std::vector<bona::Syllable> syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info);
+    const std::vector<bona::Syllable> syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing);
+
+    // The recording was played at the Bona speed; the time map of the score now has the speed
+    // set afterwards
+    INotationPlaybackPtr playback = master->playback();
+    const double currentSpeed = playbackController()->tempoMultiplier();
+    const double speedScale = currentSpeed > 0.0 ? m_recordSpeed / currentSpeed : 1.0;
 
     // Before the start of the score (a syllable sung a little early on the first beat of the
     // first measure) the time goes on at the tempo of the start
-    INotationPlaybackPtr playback = master->playback();
     const double ticksPerSec = (static_cast<double>(playback->secToTick(0.5)) - playback->secToTick(0.0)) / 0.5;
 
     std::vector<bona::TimedSpan> spans;
     auto toTicks = [&](double micSecs) {
-        const double playSecs = micSecs - offset - latency;
+        const double playSecs = (micSecs - offset - latency) * speedScale;
         const double tick = playSecs >= 0.0
                             ? static_cast<double>(playback->secToTick(playSecs))
                             : static_cast<double>(playback->secToTick(0.0)) + playSecs * ticksPerSec;
@@ -442,8 +609,23 @@ void BonaModel::analyzeAndWrite()
         spans.push_back({ toTicks(m_recordingStartSecs + s.onset), toTicks(m_recordingStartSecs + s.end) });
     }
 
+    // The singer's steady lateness or earliness against the click is taken off
     const int gridTicks = Constants::DIVISION * 4 / m_grid;
+    double agreement = 0.0;
+    const double shift = bona::alignmentOffset(spans, gridTicks, &agreement);
+    for (bona::TimedSpan& span : spans) {
+        span.onset -= shift;
+        span.end -= shift;
+    }
+    const int shiftMs = static_cast<int>(std::lround(shift / gridTicks * gridSecs * 1000.0));
+
     const std::vector<bona::QuantizedNote> notes = bona::quantize(spans, gridTicks);
+
+    // The names of the syllables
+    std::vector<std::string> names;
+    for (const bona::Syllable& s : syllables) {
+        names.push_back(bona::recognize(s, m_syllables));
+    }
 
     // The analysis, for checking afterwards
     {
@@ -455,15 +637,20 @@ void BonaModel::analyzeAndWrite()
             out << "ses (dB): sessizlik " << info.noiseDb << ", en yüksek " << info.peakDb << ", eşik " << info.thresholdDb << "\n";
             out << "kayit basi (mikrofon sn): " << m_recordingStartSecs << ", fark (medyan): " << offset
                 << ", fark sayisi: " << m_offsets.size() << ", gecikme ms: " << m_latencyMs << "\n";
+            out << "hiz: kayit " << m_recordSpeed << ", simdi " << currentSpeed << ", dortluk sn: " << m_quarterSecs
+                << ", en az hece araligi sn: " << minSpacing << "\n";
             out << "baslangic tick: " << m_startTick << ", birim: " << m_grid << "'lik (" << gridTicks << " tick)\n";
-            out << "heceler (kayit sn -> tick):\n";
+            out << "klik kaymasi: " << shift << " tick (" << shiftMs << " ms), uyum " << agreement << "\n";
+            out << "ogretilmis hece: " << m_syllables.templates.size() << ", s/f esigi " << m_syllables.fricationThreshold << "\n";
+            out << "heceler (kayit sn -> tick, hisirti, ad):\n";
             for (size_t i = 0; i < syllables.size(); ++i) {
                 out << "  " << syllables[i].onset << " - " << syllables[i].end << "  ->  " << spans[i].onset << " - " << spans[i].end
-                    << "  (" << syllables[i].peakDb << " dB)\n";
+                    << "  (" << syllables[i].peakDb << " dB)  hisirti " << syllables[i].fricationFrames
+                    << "  " << QString::fromStdString(names[i]) << "\n";
             }
-            out << "notalar (tick, sure):\n";
+            out << "notalar (tick, sure, hece):\n";
             for (const bona::QuantizedNote& n : notes) {
-                out << "  " << n.tick << "  " << n.duration << "\n";
+                out << "  " << n.tick << "  " << n.duration << "  " << n.index << "\n";
             }
         }
     }
@@ -483,6 +670,8 @@ void BonaModel::analyzeAndWrite()
     const Fraction start = Fraction::fromTicks(m_startTick);
     Fraction cur = start;
     int written = 0;
+    int previousStep = -1;
+    QStringList writtenNames;
 
     INotationUndoStackPtr undoStack = notation->undoStack();
     undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Bona"));
@@ -494,12 +683,27 @@ void BonaModel::analyzeAndWrite()
             }
             cur = tick;
         }
+
+        // The pitch: the recognized degree on the line nearest to the note before (the first
+        // one near the middle of the staff)
+        const std::string& name = names[n.index];
+        const int degree = bona::syllableDegree(name);
+        int step = LA_STEP;
+        if (degree >= 0) {
+            const int reference = previousStep >= 0
+                                  ? previousStep
+                                  : absStep(MIDDLE_LINE, score->staff(m_staffIdx)->clef(cur));
+            step = nearestStep(degree, reference);
+            previousStep = step;
+        }
+
         const Fraction duration = Fraction::fromTicks(n.duration);
-        if (!putNoteRest(score, track, cur, duration, LA_STEP)) {
+        if (!putNoteRest(score, track, cur, duration, step)) {
             break;
         }
         cur += duration;
         ++written;
+        writtenNames << (name.empty() ? QString("?") : QString::fromStdString(name)) + QString("·") + durationName(n.duration);
     }
     const Fraction end = cur;
     if (cur.ticks() < m_writtenEndTick) {
@@ -518,19 +722,29 @@ void BonaModel::analyzeAndWrite()
     }
     undoStack->commitChanges();
 
-    // The rhythm as text: 4 4 8 8 | ...
-    QStringList parts;
-    for (const bona::QuantizedNote& n : notes) {
-        parts << durationName(n.duration);
-    }
-    m_resultText = QString("%1 nota yazıldı (%2'lik birimle): %3").arg(written).arg(m_grid).arg(parts.join("  "));
+    m_writtenNotation = notation.get();
+    m_writtenUndoIndex = undoStack->currentStateIndex();
+    m_hasWritten = written > 0;
+    updateCanUndo();
+
+    // The result: do·4  re·4  mi·8 …
+    m_resultText = QString("%1 nota: %2").arg(written).arg(writtenNames.join("  "));
     emit resultTextChanged();
 
+    QString shiftText;
+    if (shiftMs >= 10) {
+        shiftText = QString(" Klikten ortalama %1 ms geç okudunuz; düzeltildi.").arg(shiftMs);
+    } else if (shiftMs <= -10) {
+        shiftText = QString(" Klikten ortalama %1 ms erken okudunuz; düzeltildi.").arg(-shiftMs);
+    }
+    const QString pitchText = m_syllables.empty()
+                              ? QString(" Heceler öğretilmediği için notalar La yazıldı.")
+                              : QString();
     const Measure* lastMeasure = score->tick2measure(end - Fraction::fromTicks(1));
-    setStatusText(QString("%1.–%2. ölçü yazıldı. Ctrl+Z bir kerede geri alır. "
-                          "Notalar geç ya da erken çıkıyorsa Gecikme'yi değiştirip Yeniden çözümle'ye basın.")
+    setStatusText(QString("%1.–%2. ölçü yazıldı.%3%4 Yanlışsa Geri al'a basıp yeniden kaydedin.")
                   .arg(score->tick2measure(start)->no() + 1)
-                  .arg(lastMeasure ? lastMeasure->no() + 1 : score->tick2measure(start)->no() + 1));
+                  .arg(lastMeasure ? lastMeasure->no() + 1 : score->tick2measure(start)->no() + 1)
+                  .arg(shiftText, pitchText));
 }
 
 void BonaModel::setState(const QString& state)

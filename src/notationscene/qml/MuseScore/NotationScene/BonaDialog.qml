@@ -3,7 +3,8 @@
  *
  * Makam: "Bona" window, note entry by voice. Select a measure, press Kaydet, sing the syllables
  * with the metronome after the count-in, press Dur: the notes are written from that measure on.
- * Stage 1: the rhythm only (every note is La).
+ * The syllables are taught once (Heceleri öğret); without them every note is La. "Geri al" undoes
+ * what Bona wrote last.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -29,7 +30,7 @@ StyledDialogView {
 
     title: "Bona: sesle nota girişi"
 
-    contentWidth: 480
+    contentWidth: 580
     contentHeight: content.implicitHeight
     margins: 16
 
@@ -49,6 +50,7 @@ StyledDialogView {
     }
 
     readonly property bool busy: bonaModel.state !== "idle"
+    readonly property bool teaching: bonaModel.state === "teaching"
 
     ColumnLayout {
         id: content
@@ -113,6 +115,25 @@ StyledDialogView {
             }
 
             StyledTextLabel {
+                text: "Tempo ♩ ="
+            }
+
+            IncrementalPropertyControl {
+                id: tempoControl
+                Layout.preferredWidth: 90
+                enabled: !root.busy
+                currentValue: bonaModel.tempo
+                step: 5
+                decimals: 0
+                minValue: 30
+                maxValue: 200
+                onValueEdited: function(newValue) {
+                    tempoControl.currentValue = newValue
+                    bonaModel.tempo = newValue
+                }
+            }
+
+            StyledTextLabel {
                 text: "Gecikme:"
             }
 
@@ -142,11 +163,23 @@ StyledDialogView {
                 Layout.preferredWidth: 140
                 Layout.preferredHeight: 48
                 accentButton: true
-                icon: root.busy ? IconCode.STOP : IconCode.MICROPHONE
-                text: root.busy ? "Dur" : "Kaydet"
+                enabled: !root.teaching
+                icon: root.busy && !root.teaching ? IconCode.STOP : IconCode.MICROPHONE
+                text: root.busy && !root.teaching ? "Dur" : "Kaydet"
                 orientation: Qt.Horizontal
                 onClicked: {
                     bonaModel.toggleRecording()
+                }
+            }
+
+            FlatButton {
+                Layout.preferredHeight: 48
+                enabled: !root.busy && bonaModel.canUndo
+                icon: IconCode.UNDO
+                text: "Geri al"
+                orientation: Qt.Horizontal
+                onClicked: {
+                    bonaModel.undo()
                 }
             }
 
@@ -177,7 +210,10 @@ StyledDialogView {
 
         StyledTextLabel {
             Layout.fillWidth: true
-            text: "Bu ilk sürümde yalnız ritim yazılır; bütün notalar La olur. Kulaklık takarsanız metronom kayda girmez."
+            text: (bonaModel.taught
+                   ? "Heceler öğretildi: do re mi fa sol la si tanınıp perdesiyle yazılır."
+                   : "Heceler henüz öğretilmedi: yalnız ritim yazılır, notalar La olur.")
+                  + " Kulaklık takarsanız metronom kayda girmez."
             horizontalAlignment: Text.AlignLeft
             wrapMode: Text.WordWrap
             opacity: 0.7
@@ -186,6 +222,15 @@ StyledDialogView {
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
+
+            FlatButton {
+                enabled: !root.busy || root.teaching
+                accentButton: root.teaching
+                text: root.teaching ? "Dur (öğret)" : (bonaModel.taught ? "Yeniden öğret" : "Heceleri öğret")
+                onClicked: {
+                    bonaModel.toggleTeaching()
+                }
+            }
 
             FlatButton {
                 text: "Yeniden çözümle"

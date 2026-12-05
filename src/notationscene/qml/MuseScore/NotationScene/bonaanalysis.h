@@ -1,13 +1,15 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-only
  *
- * Makam: analysis of a Bona recording (note entry by voice).
+ * Makam: analysis of a Bona recording (note entry by voice). The syllables of the recording are
+ * found (onset, end), their names recognized (do re mi fa sol la si, from the user's own taught
+ * examples) and put on the grid of the score.
  *
- *  - findSyllables(): where each sung syllable starts and ends. A syllable is a stretch of
- *    voiced sound (a vowel); two syllables are told apart by a pause or, when they are sung
- *    legato (la-la, mi-mi), by a dip in loudness between them (the consonant).
- *  - quantize(): the syllables put on the grid of the chosen note value (8th, 16th): a note
- *    lasts until the next one, unless there is a silence of at least one grid step (a rest).
+ * Syllables: voiced and loud enough; inside a run of voice a syllable starts at a dip of the
+ * loudness (the consonant) with a change of the sound colour (MFCC novelty), so that do-re-mi
+ * said without a pause is three syllables.
+ * Names: the vowel (o, e, i, a) is the nearest taught example by sound colour; s and f are known
+ * by the hiss before the voice (sol, si, fa against do, mi, la).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -27,10 +29,14 @@
 #include <vector>
 
 namespace mu::notation::bona {
+constexpr int MFCC_COUNT = 12;   // c1..c12 (c0, the loudness, is left out)
+
 struct Syllable {
-    double onset = 0.0;   // seconds from the first sample: the voice (the vowel) starts
-    double end = 0.0;     // the voice stops, or the next syllable starts
-    float peakDb = 0.f;   // loudest frame
+    double onset = 0.0;          // seconds from the first sample: the voice (the vowel) starts
+    double end = 0.0;            // the voice stops, or the next syllable starts
+    float peakDb = 0.f;          // loudest frame
+    std::vector<float> vowel;    // mean MFCC of the middle half (the vowel)
+    int fricationFrames = 0;     // 10 ms frames of hiss (s, f) just before the voice
 };
 
 struct AnalysisInfo {
@@ -39,7 +45,34 @@ struct AnalysisInfo {
     float thresholdDb = 0.f;  // a frame louder than this (and voiced) is sound
 };
 
-std::vector<Syllable> findSyllables(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info = nullptr);
+//! minSpacingSecs: two syllables of one run of voice are at least this far apart (from the grid)
+std::vector<Syllable> findSyllables(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info = nullptr,
+                                    double minSpacingSecs = 0.12);
+
+// Names of the syllables
+
+const std::vector<std::string>& syllableNames();   // do re mi fa sol la si: the order of teaching
+int syllableDegree(const std::string& name);       // do 0 … si 6, -1 if unknown
+bool isFricativeSyllable(const std::string& name); // sol, si, fa: a hiss before the vowel
+
+struct SyllableTemplate {
+    std::string name;
+    std::vector<float> vowel;
+};
+
+struct SyllableModel {
+    std::vector<SyllableTemplate> templates;
+    int fricationThreshold = 6;   // this many frames of hiss: s or f
+    bool empty() const { return templates.empty(); }
+};
+
+//! the syllables of a teaching recording: do re mi fa sol la si, once or more times
+bool trainModel(const std::vector<Syllable>& syllables, SyllableModel& model, std::string& message);
+std::string recognize(const Syllable& syllable, const SyllableModel& model);   // "" without a model
+std::string serializeModel(const SyllableModel& model);
+bool parseModel(const std::string& text, SyllableModel& model);
+
+// Rhythm
 
 struct TimedSpan {
     double onset = 0.0;   // in ticks from the start of the written passage (may be negative)
@@ -49,7 +82,12 @@ struct TimedSpan {
 struct QuantizedNote {
     int tick = 0;         // from the start of the written passage
     int duration = 0;     // in ticks
+    int index = 0;        // the span (syllable) of the note
 };
+
+//! the steady lateness (> 0) or earliness (< 0) of the onsets against the grid, in ticks; 0 if
+//! they do not agree (strength, 0..1, says how much they agree)
+double alignmentOffset(const std::vector<TimedSpan>& spans, int gridTicks, double* strength = nullptr);
 
 std::vector<QuantizedNote> quantize(const std::vector<TimedSpan>& spans, int gridTicks);
 
