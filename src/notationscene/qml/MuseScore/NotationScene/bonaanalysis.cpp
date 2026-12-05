@@ -601,7 +601,8 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
                 }
 
                 // much softer than the syllables: the fading tail of the syllable before
-                if (s.peakDb < peakDb - TAIL_BELOW_PEAK_DB) {
+                // (for the alignment not after a silence: a count said softly, Kayıt (6) "la ki üç")
+                if (s.peakDb < peakDb - TAIL_BELOW_PEAK_DB && !(fine && k == 0 && !syllables.empty())) {
                     if (!syllables.empty()) {
                         syllables.back().end = s.end;
                     }
@@ -2116,6 +2117,12 @@ std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<flo
         if (pieces.size() < names.size()) {
             fitSyllables(pieces, names.size());
         }
+#ifdef BONA_DEBUG
+        for (const auto& p : pieces) {
+            std::printf("  piece %.3f - %.3f p%.2f sp%.2f dip%.1f db%.1f hiss %d\n", p.onset, p.end, p.pitch, p.pitchSpread,
+                        p.onsetDipDb, p.peakDb, p.fricationFrames);
+        }
+#endif
         std::vector<double> tunings;
         if (first.sung) {
             tunings.push_back(first.tuningSemis);

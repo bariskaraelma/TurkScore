@@ -73,8 +73,8 @@ const UiActionList ProjectUiActions::m_actions = {
     UiAction("makam-bona",
              mu::context::UiCtxAny,
              mu::context::CTX_ANY,
-             TranslatableString("action", "Bona"),
-             TranslatableString("action", "Bona: do-re-mi hecelerini okuyarak nota yaz"),
+             TranslatableString("action", "Solfej"),
+             TranslatableString("action", "Solfej: do-re-mi hecelerini okuyarak nota yaz"),
              IconCode::Code::MICROPHONE
              ),
     // Makam: the dizi (and a sample seyir) of a makam, tuned (button of the "Makam akordu" window;
