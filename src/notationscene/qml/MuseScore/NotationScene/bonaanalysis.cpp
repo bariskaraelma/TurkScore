@@ -38,6 +38,8 @@ constexpr double MIN_F0 = 70.0;               // voice range for the voicing tes
 constexpr double MAX_F0 = 800.0;
 constexpr float VOICED_CORRELATION = 0.5f;    // periodicity of a voiced frame
 constexpr float PITCH_PEAK_SHARE = 0.85f;     // the period: the first peak this near the best one
+constexpr double TWELFTH_SEMIS = 19.02;       // the third harmonic: an octave and a fifth
+constexpr double TWELFTH_TOLERANCE_SEMIS = 1.0;
 constexpr int MIN_PITCH_FRAMES = 3;           // a syllable's pitch from at least this many frames
 constexpr double PITCH_STEP_SEMIS = 0.8;      // legato: a step of the pitch between steady stretches
 constexpr double STEADY_SEMIS = 0.7;          // a steady stretch stays within this
@@ -639,6 +641,18 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
             bestRun->onsets.erase(std::find(bestRun->onsets.begin() + 1, bestRun->onsets.end(), best->frame));
         }
         result = build();
+    }
+
+    // A syllable read an octave and a fifth above the one next to it: the third harmonic, strong
+    // in the "o" of do (Kayıt (6): do read 70.9 between pieces of 52); an octave may be sung
+    for (size_t k = 0; k < result.size(); ++k) {
+        for (size_t other : { k - 1, k + 1 }) {
+            if (other < result.size() && result[k].pitch > 0.f && result[other].pitch > 0.f
+                && std::abs(result[k].pitch - result[other].pitch - TWELFTH_SEMIS) <= TWELFTH_TOLERANCE_SEMIS) {
+                result[k].pitch -= static_cast<float>(TWELFTH_SEMIS);
+                break;
+            }
+        }
     }
 
     return result;
@@ -1686,22 +1700,18 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
     const double octaves = std::round((medianOf(sungMinusTuning) - middlePitch) / 12.0);
     reading.tuningSemis += 12.0 * octaves;
 
-    // The perde written for each name: the one sung, but a koma (±1) the donanım does not have is
-    // the nearer of the donanım's perde and the natural (a fa sung a koma above natural in Hicaz is
-    // fa natural; the koma stays in the perde sung, for the alignment and the accidentals)
-    std::vector<int> writtenKomas = komas;
-    for (int d = 0; d < 7; ++d) {
-        if (!writableKoma(komas[d], keyKomas[d])) {
-            writtenKomas[d] = std::abs(komas[d] - keyKomas[d]) < std::abs(komas[d]) ? keyKomas[d] : 0;
-        }
-    }
+    // Written: each name on its perde of the donanım, the user's choice; another perde only for a
+    // note that reached it (below). The perde each name was sung on (komas) found the tuning and
+    // the alignment, but one note sung low no longer makes all of its name another perde (Kayıt (6):
+    // one re sung low, re written bakiye bemol; the user: "çok sade düşün")
+    const std::vector<int>& writtenKomas = keyKomas;
 
     // Each note: its octave, and its distance from the written pitch
     std::vector<double> residual(syllables.size(), 0.0);
     for (size_t i : named) {
         const int degree = degrees[i];
         const double written = syllables[i].pitch - reading.tuningSemis;
-        const double pitchClass = (DEGREE_KOMAS[degree] + komas[degree]) * SEMIS_PER_KOMA;
+        const double pitchClass = (DEGREE_KOMAS[degree] + writtenKomas[degree]) * SEMIS_PER_KOMA;
         const int octave = static_cast<int>(std::lround((written - pitchClass) / 12.0));
         reading.pitches[i].step = octave * 7 + degree;
         reading.pitches[i].koma = writtenKomas[degree];
@@ -1730,7 +1740,7 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
             for (int dir : { -1, 1 }) {
                 const int other = (degree + dir + 7) % 7;
                 const double wrapSemis = degree + dir > 6 ? 12.0 : (degree + dir < 0 ? -12.0 : 0.0);
-                const double gap = (DEGREE_KOMAS[other] + komas[other] - DEGREE_KOMAS[degree] - komas[degree]) * SEMIS_PER_KOMA
+                const double gap = (DEGREE_KOMAS[other] + writtenKomas[other] - DEGREE_KOMAS[degree] - writtenKomas[degree]) * SEMIS_PER_KOMA
                                    + wrapSemis;
                 if (std::abs(off - gap) <= NEIGHBOUR_SEMIS) {
                     reading.pitches[i].step += dir;
@@ -1742,8 +1752,8 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
             }
             if (!renamed) {
                 // the other perde, written only if the voice reached it
-                const int other = nearestAlteration(komas[degree] + offKomas, writtenKomas[degree]);
-                const double toOther = (other - komas[degree]) * SEMIS_PER_KOMA;
+                const int other = nearestAlteration(writtenKomas[degree] + offKomas, writtenKomas[degree]);
+                const double toOther = (other - writtenKomas[degree]) * SEMIS_PER_KOMA;
                 if (off * toOther > 0.0 && std::abs(off) >= std::abs(toOther) - REACH_SEMIS) {
                     reading.pitches[i].koma = other;
                 }
