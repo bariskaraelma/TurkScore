@@ -1507,14 +1507,25 @@ double medianOf(std::vector<double> values)
     return values[k];
 }
 
+//! a perde Bona may write: a koma (±1) only if the donanım has it (segâh in Rast); a voice a koma
+//! off is singing the donanım's perde or the natural, not a koma diyez (the user: "1 koma diyez
+//! istemiyorum", a fa between natural and diyez in Hicaz)
+bool writableKoma(int koma, int keyKoma)
+{
+    return koma == keyKoma || std::abs(koma) != 1;
+}
+
 //! the AEU koma shift nearest to wanted, other than the donanım's; the natural is the most likely,
-//! a koma (±1) or a büyük mücennep (±8) needs the clearest pitch
+//! a büyük mücennep (±8) needs the clearest pitch
 int nearestAlteration(double wantedKomas, int keyKoma)
 {
     int best = keyKoma;
     double bestDistance = 1e9;
     for (int koma : AEU_KOMAS) {
-        const double likely = koma == 0 ? 0.0 : (std::abs(koma) == 1 || std::abs(koma) == 8) ? 1.5 : 0.5;
+        if (!writableKoma(koma, keyKoma)) {
+            continue;
+        }
+        const double likely = koma == 0 ? 0.0 : std::abs(koma) == 8 ? 1.5 : 0.5;
         const double distance = std::abs(koma - wantedKomas) + likely;
         if (koma != keyKoma && distance < bestDistance) {
             bestDistance = distance;
@@ -1672,6 +1683,16 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
     const double octaves = std::round((medianOf(sungMinusTuning) - middlePitch) / 12.0);
     reading.tuningSemis += 12.0 * octaves;
 
+    // The perde written for each name: the one sung, but a koma (±1) the donanım does not have is
+    // the nearer of the donanım's perde and the natural (a fa sung a koma above natural in Hicaz is
+    // fa natural; the koma stays in the perde sung, for the alignment and the accidentals)
+    std::vector<int> writtenKomas = komas;
+    for (int d = 0; d < 7; ++d) {
+        if (!writableKoma(komas[d], keyKomas[d])) {
+            writtenKomas[d] = std::abs(komas[d] - keyKomas[d]) < std::abs(komas[d]) ? keyKomas[d] : 0;
+        }
+    }
+
     // Each note: its octave, and its distance from the written pitch
     std::vector<double> residual(syllables.size(), 0.0);
     for (size_t i : named) {
@@ -1680,7 +1701,7 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
         const double pitchClass = (DEGREE_KOMAS[degree] + komas[degree]) * SEMIS_PER_KOMA;
         const int octave = static_cast<int>(std::lround((written - pitchClass) / 12.0));
         reading.pitches[i].step = octave * 7 + degree;
-        reading.pitches[i].koma = komas[degree];
+        reading.pitches[i].koma = writtenKomas[degree];
         residual[i] = written - (12.0 * octave + pitchClass);
     }
 
@@ -1710,14 +1731,14 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
                                    + wrapSemis;
                 if (std::abs(off - gap) <= NEIGHBOUR_SEMIS) {
                     reading.pitches[i].step += dir;
-                    reading.pitches[i].koma = komas[other];
+                    reading.pitches[i].koma = writtenKomas[other];
                     reading.pitches[i].offSemis = off - gap;
                     renamed = true;
                     break;
                 }
             }
             if (!renamed) {
-                reading.pitches[i].koma = nearestAlteration(komas[degree] + offKomas, komas[degree]);
+                reading.pitches[i].koma = nearestAlteration(komas[degree] + offKomas, writtenKomas[degree]);
             }
         }
     }
