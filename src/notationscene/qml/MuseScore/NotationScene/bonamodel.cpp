@@ -1050,6 +1050,9 @@ void BonaModel::analyzeAndWrite()
                 ChordRest* cr = score->findCR(cur, track);
                 Note* note = cr && cr->isChord() ? toChord(cr)->upNote() : nullptr;
                 if (note && type != AccidentalType::NONE) {
+                    // the line of a note just written is not laid out yet: changeAccidental reads
+                    // the pitch from it (unset, the note jumped to the top of the range)
+                    note->updateLine();
                     score->changeAccidental(note, type);
                     carry[step] = sung->koma;
                 }
