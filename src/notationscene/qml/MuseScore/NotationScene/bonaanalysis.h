@@ -159,6 +159,8 @@ struct SolfegeReading {
     bool sung = false;          // the pitches follow the names: solfège, not bona
     double tuningSemis = 0.0;   // sung − written (ahenk, tuning, octave)
     double fit = 0.0;           // share of the named notes near their written pitch
+    std::vector<int> komas;     // the perde of each name as sung (koma shift of do … si): the donanım,
+                                // or another where the voice sings it so
     std::vector<SungPitch> pitches;   // one per syllable
 };
 

@@ -1266,7 +1266,13 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
                             continue;   // far off: not this length
                         }
                         const double timing = (sung - written) / (METER_TIMING_SECS + METER_TIMING_SHARE * written);
+                        if (place + n > L) {
+                            continue;   // no note over the bar line (no ties)
+                        }
                         const int next = (place + n) % L;
+                        if (next == 0 && i + 1 < names.size() && isHoldName(names[i + 1])) {
+                            continue;   // a count goes on with the note before: not over the bar line either
+                        }
                         const double countCost = i < counted.size() && counted[i] && unitsPerBeat > 0 && n != unitsPerBeat
                                                  ? METER_COUNT_COST : 0.0;
                         const double total = here + tempoCost + timing * timing / 2.0
@@ -1333,6 +1339,10 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
             tick += n * unitTicks;
         } else {
             noteUnits = std::max(1, usualUnits((s.end - s.onset) / unitAt[i] + 0.25));
+            const int left = L - (tick / unitTicks + ((startPlace % L) + L) % L) % L;   // to the bar line
+            while (noteUnits > left && noteUnits > 1) {
+                noteUnits = usualUnits(noteUnits - 1.0) < noteUnits ? usualUnits(noteUnits - 1.0) : noteUnits - 1;
+            }
             notes.push_back({ tick, noteUnits * unitTicks, static_cast<int>(i) });
         }
     }
@@ -1377,6 +1387,7 @@ namespace {
 constexpr int DEGREE_KOMAS[7] = { 0, 9, 18, 22, 31, 40, 49 };   // do re mi fa sol la si in AEU komas
 constexpr double SEMIS_PER_KOMA = 12.0 / 53.0;
 constexpr double NEAR_SEMIS = 0.75;        // a note this near its written pitch fits
+constexpr double OTHER_PERDE_SEMIS = 0.3;  // a perde other than the donanım's: as if this much farther
 constexpr double SUNG_FIT = 0.6;           // this share of the named notes fit: sung (solfège)
 constexpr int SUNG_MIN_NOTES = 4;
 constexpr double SUNG_STEADY = 0.5;        // and this share hold a steady pitch
@@ -1458,25 +1469,57 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
         degrees[i] = syllableDegree(names[i]);
     }
 
+    // The perde of each name as sung (the makam of the voice): the donanım of the staff, or another
+    // AEU perde if the voice sings it so (a Hicaz sung on a staff without its donanım)
+    std::vector<int> komas = keyKomas;
+
     if (named.size() >= SUNG_MIN_NOTES) {
-        // With names: the tuning (ahenk) that brings most notes near their written pitch class
+        // With names: the tuning (ahenk) that brings most notes near a perde of their name, the
+        // donanım's cheapest
+        auto distance = [&](size_t i, int koma, double offset) {
+            return std::abs(wrap12(syllables[i].pitch - (DEGREE_KOMAS[degrees[i]] + koma) * SEMIS_PER_KOMA - offset));
+        };
         double bestOffset = 0.0;
         double bestCost = 1e18;
         for (double offset = 0.0; offset < 12.0; offset += 0.02) {
             double cost = 0.0;
             for (size_t i : named) {
-                const double expected = (DEGREE_KOMAS[degrees[i]] + keyKomas[degrees[i]]) * SEMIS_PER_KOMA;
-                cost += std::min(std::abs(wrap12(syllables[i].pitch - expected - offset)), 1.5);
+                double best = distance(i, keyKomas[degrees[i]], offset);
+                for (int koma : AEU_KOMAS) {
+                    best = std::min(best, distance(i, koma, offset) + OTHER_PERDE_SEMIS);
+                }
+                cost += std::min(best, 1.5);
             }
             if (cost < bestCost) {
                 bestCost = cost;
                 bestOffset = offset;
             }
         }
+        // each name: the perde nearest the median of its notes
+        for (int d = 0; d < 7; ++d) {
+            std::vector<double> sung;
+            for (size_t i : named) {
+                if (degrees[i] == d) {
+                    sung.push_back(wrap12(syllables[i].pitch - DEGREE_KOMAS[d] * SEMIS_PER_KOMA - bestOffset));
+                }
+            }
+            if (sung.empty()) {
+                continue;
+            }
+            const double median = medianOf(sung);
+            double best = std::abs(median - keyKomas[d] * SEMIS_PER_KOMA);
+            for (int koma : AEU_KOMAS) {
+                const double other = std::abs(median - koma * SEMIS_PER_KOMA) + OTHER_PERDE_SEMIS;
+                if (other < best) {
+                    best = other;
+                    komas[d] = koma;
+                }
+            }
+        }
         int near = 0;
         int steady = 0;
         for (size_t i : named) {
-            const double expected = (DEGREE_KOMAS[degrees[i]] + keyKomas[degrees[i]]) * SEMIS_PER_KOMA;
+            const double expected = (DEGREE_KOMAS[degrees[i]] + komas[degrees[i]]) * SEMIS_PER_KOMA;
             near += std::abs(wrap12(syllables[i].pitch - expected - bestOffset)) < NEAR_SEMIS;
             steady += syllables[i].pitchSpread <= STEADY_SPREAD;
         }
@@ -1485,6 +1528,7 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
         // at most 41% in the recordings tried)
         reading.sung = reading.fit >= SUNG_FIT && steady >= SUNG_STEADY * named.size();
         reading.tuningSemis = bestOffset;
+        reading.komas = komas;
     } else {
         // Without names: sung if the syllables hold steady pitches; the pitch is the written one
         // (but for the octave), the nearest perde of the donanım
@@ -1555,10 +1599,10 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
     for (size_t i : named) {
         const int degree = degrees[i];
         const double written = syllables[i].pitch - reading.tuningSemis;
-        const double pitchClass = (DEGREE_KOMAS[degree] + keyKomas[degree]) * SEMIS_PER_KOMA;
+        const double pitchClass = (DEGREE_KOMAS[degree] + komas[degree]) * SEMIS_PER_KOMA;
         const int octave = static_cast<int>(std::lround((written - pitchClass) / 12.0));
         reading.pitches[i].step = octave * 7 + degree;
-        reading.pitches[i].koma = keyKomas[degree];
+        reading.pitches[i].koma = komas[degree];
         residual[i] = written - (12.0 * octave + pitchClass);
     }
 
@@ -1577,7 +1621,7 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
                            && std::abs(offKomas) <= MAX_ALTER_KOMAS && syllables[i].pitchSpread <= ALTER_SPREAD;
         if (clear) {
             const int degree = degrees[i];
-            reading.pitches[i].koma = nearestAlteration(keyKomas[degree] + offKomas, keyKomas[degree]);
+            reading.pitches[i].koma = nearestAlteration(komas[degree] + offKomas, komas[degree]);
         }
     }
     return reading;
@@ -1787,7 +1831,7 @@ std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<flo
         if (pieces.size() < names.size()) {
             fitSyllables(pieces, names.size());
         }
-        std::vector<Syllable> aligned = alignByPitch(pieces, names, keyKomas, first.tuningSemis);
+        std::vector<Syllable> aligned = alignByPitch(pieces, names, first.komas.size() == 7 ? first.komas : keyKomas, first.tuningSemis);
         if (aligned.size() == names.size()) {
             SolfegeReading second = readSolfege(aligned, names, keyKomas, middleStep);
             if (second.sung && second.fit >= first.fit) {
