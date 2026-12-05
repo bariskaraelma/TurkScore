@@ -161,6 +161,8 @@ struct SolfegeReading {
     double fit = 0.0;           // share of the named notes near their written pitch
     std::vector<int> komas;     // the perde of each name as sung (koma shift of do … si): the donanım,
                                 // or another where the voice sings it so
+    std::vector<std::string> names;   // the names of the syllables (from syllablesOfNames: heard names
+                                      // not in the singing left out)
     std::vector<SungPitch> pitches;   // one per syllable
 };
 
@@ -171,9 +173,11 @@ SolfegeReading readSolfege(const std::vector<Syllable>& syllables, const std::ve
                            const std::vector<int>& keyKomas, int middleStep);
 
 //! the names put on the pieces (a finer segmentation, at least as many) by their pitches: each
-//! name takes one or a few pieces in order; empty if it cannot
+//! name takes one or a few pieces in order, a name heard but not sung none; empty if it cannot.
+//! keptNames: the names sung, one per syllable returned
 std::vector<Syllable> alignByPitch(const std::vector<Syllable>& pieces, const std::vector<std::string>& names,
-                                   const std::vector<int>& keyKomas, double tuningSemis);
+                                   const std::vector<int>& keyKomas, double tuningSemis,
+                                   std::vector<std::string>* keptNames = nullptr);
 
 //! the syllables of a recording for the names heard (as many); when it was sung (the pitches
 //! follow the names) the names are aligned again by their pitches. reading: the solfège reading

@@ -1639,6 +1639,8 @@ constexpr double JOINED_GAP_SECS = 0.03;
 constexpr double SILENT_PIECE_COST = 0.8;  // … after a silence (a breath is not inside a syllable)
 constexpr double SILENT_GAP_SECS = 0.1;
 constexpr double HOLD_COST = 0.5;          // a count: sung on any pitch (it often glides down)
+constexpr double SKIP_NAME_COST = 1.5;     // a name heard that is not in the singing (the speech
+                                           // recognition repeated "la ki üç")
 constexpr double VIBRATO_SEMIS = 0.6;      // pieces of a name this near its pitch are the same note
 constexpr double SHORT_NAME_SECS = 0.16;   // a sung name is hardly shorter
 constexpr double SHORT_NAME_COST = 15.0;   // per second shorter
@@ -1687,7 +1689,8 @@ double groupPitch(const std::vector<Syllable>& pieces, size_t first, size_t coun
 }
 
 std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllable>& pieces, const std::vector<std::string>& names,
-                                                       const std::vector<int>& keyKomas, double tuningSemis)
+                                                       const std::vector<int>& keyKomas, double tuningSemis,
+                                                       std::vector<std::string>* keptNames)
 {
     const size_t S = pieces.size();
     const size_t N = names.size();
@@ -1772,6 +1775,15 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
             if (j == N) {
                 continue;
             }
+            // a name not sung, with its counts ("la ki üç" heard twice)
+            size_t unit = 1;
+            while (j + unit < N && isHoldName(names[j + unit]) && !isHoldName(names[j])) {
+                ++unit;
+            }
+            if (dp[i][j] + SKIP_NAME_COST < dp[i][j + unit]) {
+                dp[i][j + unit] = dp[i][j] + SKIP_NAME_COST;
+                from[i][j + unit] = -static_cast<int>(unit);
+            }
             for (size_t g = 1; g <= static_cast<size_t>(MAX_GROUP) && i + g <= S; ++g) {
                 const double cost = dp[i][j] + groupCost(i, g, j);
                 if (cost < dp[i + g][j + 1]) {
@@ -1785,13 +1797,24 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
         return {};
     }
 
-    // Back: the groups of pieces, one syllable per name
+    // Back: the groups of pieces, one syllable per name sung
     std::vector<Syllable> result(N);
+    std::vector<bool> sung(N, true);
     size_t i = S;
     size_t j = N;
-    while (i > 0) {
+    while (i > 0 || j > 0) {
         const int g = from[i][j];
+        if (g < 0) {
+            for (int k = 0; k < -g; ++k) {
+                sung[j - 1] = false;
+                --j;
+            }
+            continue;
+        }
         if (g == 0) {
+            if (i == 0) {
+                break;
+            }
             --i;
             continue;
         }
@@ -1811,7 +1834,19 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
         i = first;
         --j;
     }
-    return result;
+    std::vector<Syllable> kept;
+    if (keptNames) {
+        keptNames->clear();
+    }
+    for (size_t n = 0; n < N; ++n) {
+        if (sung[n]) {
+            kept.push_back(result[n]);
+            if (keptNames) {
+                keptNames->push_back(names[n]);
+            }
+        }
+    }
+    return kept;
 }
 
 std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info,
@@ -1831,14 +1866,20 @@ std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<flo
         if (pieces.size() < names.size()) {
             fitSyllables(pieces, names.size());
         }
-        std::vector<Syllable> aligned = alignByPitch(pieces, names, first.komas.size() == 7 ? first.komas : keyKomas, first.tuningSemis);
-        if (aligned.size() == names.size()) {
-            SolfegeReading second = readSolfege(aligned, names, keyKomas, middleStep);
+        std::vector<std::string> kept;
+        std::vector<Syllable> aligned = alignByPitch(pieces, names, first.komas.size() == 7 ? first.komas : keyKomas, first.tuningSemis,
+                                                     &kept);
+        if (!aligned.empty() && aligned.size() == kept.size()) {
+            SolfegeReading second = readSolfege(aligned, kept, keyKomas, middleStep);
             if (second.sung && second.fit >= first.fit) {
                 syllables = aligned;
                 first = second;
+                first.names = kept;
             }
         }
+    }
+    if (first.names.empty()) {
+        first.names = names;
     }
     if (reading) {
         *reading = first;

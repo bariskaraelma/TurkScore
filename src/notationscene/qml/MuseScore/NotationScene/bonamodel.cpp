@@ -36,6 +36,7 @@
 #include "engraving/dom/chord.h"
 #include "engraving/dom/chordrest.h"
 #include "engraving/dom/clef.h"
+#include "engraving/dom/makamdata.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/score.h"
@@ -61,6 +62,8 @@ constexpr const char* SPEECH_DOWNLOAD_PAGE = "https://github.com/bariskaraelma/T
 constexpr const char* SPEECH_PROMPT = "do re mi fa sol la si";
 constexpr int SPEECH_TIMEOUT_MS = 10 * 60 * 1000;
 constexpr double FILE_MIN_SPACING_SECS = 0.12;
+constexpr int KEY_MIN_NOTES = 3;      // solfège: a perde sung on this many notes of a name …
+constexpr double KEY_SHARE = 0.6;     // … and this share of them goes into the donanım
 
 constexpr int MIN_TEMPO = 30;
 constexpr int MAX_TEMPO = 200;
@@ -855,8 +858,10 @@ void BonaModel::analyzeAndWrite()
     std::vector<std::string> names;
     auto findNames = [&]() {
         names.clear();
+        // heard: those sung (a name the speech recognition heard twice is left out)
+        const std::vector<std::string>& heardNames = reading.names.size() == syllables.size() ? reading.names : m_names;
         for (size_t i = 0; i < syllables.size(); ++i) {
-            names.push_back(heard && i < m_names.size() ? m_names[i] : bona::recognize(syllables[i], m_syllables));
+            names.push_back(heard && i < heardNames.size() ? heardNames[i] : bona::recognize(syllables[i], m_syllables));
         }
     };
 
@@ -999,6 +1004,47 @@ void BonaModel::analyzeAndWrite()
 
     INotationUndoStackPtr undoStack = notation->undoStack();
     undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Bona"));
+
+    // Solfège: a perde the voice sings on most notes of a name (si and do of a Hicaz on a staff
+    // without its donanım) goes into the donanım, at the start of the measure
+    QString keyText;
+    const Measure* startMeasure = score->tick2measure(start);
+    if (reading.sung && reading.komas.size() == 7 && startMeasure && startMeasure->tick() == start) {
+        std::vector<int> newKey = keyKomas;
+        for (int d = 0; d < 7; ++d) {
+            int all = 0;
+            int onKey = 0;
+            for (const bona::SungPitch& p : reading.pitches) {
+                if (p.step >= 0 && ((p.step % 7) + 7) % 7 == d) {
+                    ++all;
+                    onKey += p.koma == reading.komas[d];
+                }
+            }
+            if (onKey >= KEY_MIN_NOTES && onKey >= KEY_SHARE * all) {
+                newKey[d] = reading.komas[d];
+            }
+        }
+        if (newKey != keyKomas) {
+            makam::Donanim donanim;
+            static const char LETTERS[] = "CDEFGAB";
+            for (char letter : std::string("BEADGCF")) {   // the flats, then the sharps, in the usual order
+                const int d = static_cast<int>(std::string(LETTERS).find(letter));
+                if (newKey[d] < 0) {
+                    donanim.acc.push_back({ letter, newKey[d] });
+                }
+            }
+            for (char letter : std::string("FCGDAEB")) {
+                const int d = static_cast<int>(std::string(LETTERS).find(letter));
+                if (newKey[d] > 0) {
+                    donanim.acc.push_back({ letter, newKey[d] });
+                }
+            }
+            score->undoChangeKeySig(score->staff(m_staffIdx), start, makam::donanimKeySigEvent(donanim));
+            keyKomas = newKey;
+            keyText = QString(" Sesinizdeki perdeler donanıma yazıldı.");
+        }
+    }
+
     for (const bona::QuantizedNote& n : notes) {
         const Fraction tick = start + Fraction::fromTicks(n.tick);
         if (tick > cur) {
@@ -1105,7 +1151,7 @@ void BonaModel::analyzeAndWrite()
                         : (m_syllables.empty() && !reading.sung ? QString(" Heceler öğretilmediği için notalar La yazıldı.") : QString());
     if (reading.sung) {
         pitchText = QString(" Perdeli solfej olarak okundu (sesiniz yazılandan %1); oktav ve arızalar sesten alındı.")
-                    .arg(tuningText(reading.tuningSemis)) + pitchText;
+                    .arg(tuningText(reading.tuningSemis)) + keyText + pitchText;
     }
     const Measure* lastMeasure = score->tick2measure(end - Fraction::fromTicks(1));
     setStatusText(QString("%1.–%2. ölçü yazıldı.%3%4 Yanlışsa Geri al'a basın.")
