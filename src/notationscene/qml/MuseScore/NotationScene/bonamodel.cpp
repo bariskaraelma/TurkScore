@@ -1098,7 +1098,10 @@ void BonaModel::analyzeAndWrite()
                                            keyKomas, middleStep, &reading);
         findNames();
         unitSecs = bona::estimateUnitSecs(syllables);
-        unitValue = bona::unitNoteValue(unitSecs);
+        // the counts ("la ki", "sol ki üç") are eighths: the unit is what they make it; without
+        // counts the value that gives a usual tempo
+        const int fromCounts = bona::countNoteValue(syllables, names, unitSecs);
+        unitValue = fromCounts > 0 ? fromCounts : bona::unitNoteValue(unitSecs);
 
         // In the measure of the start: the place of each onset and a slowly moving tempo chosen
         // together, on a grid of at least half the beat (16ths in 5/8)

@@ -124,6 +124,10 @@ double estimateUnitSecs(const std::vector<Syllable>& syllables);
 //! the note value of the unit (2, 4, 8, 16) that makes the tempo of a quarter most usual
 int unitNoteValue(double unitSecs);
 
+//! the note value of the unit (8, 16, 32) that makes a count ("ki", "üç") an eighth, as the user
+//! counts; 0 with fewer than two counts
+int countNoteValue(const std::vector<Syllable>& syllables, const std::vector<std::string>& names, double unitSecs);
+
 //! the notes of a recording without a click: whole units from each onset to the next, the unit
 //! following a singer who slowly speeds up or slows down
 std::vector<QuantizedNote> quantizeFree(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks);

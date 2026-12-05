@@ -1,4 +1,4 @@
-/*
+﻿/*
  * SPDX-License-Identifier: GPL-3.0-only
  *
  * Makam: analysis of a Bona recording, see bonaanalysis.h
@@ -1132,6 +1132,10 @@ double mu::notation::bona::estimateUnitSecs(const std::vector<Syllable>& syllabl
     return best;
 }
 
+namespace {
+constexpr double COUNT_BREATH_SECS = 0.1;   // counts followed by a breath: their sound and this much
+}
+
 int mu::notation::bona::unitNoteValue(double unitSecs)
 {
     int bestValue = 8;
@@ -1145,6 +1149,38 @@ int mu::notation::bona::unitNoteValue(double unitSecs)
         }
     }
     return bestValue;
+}
+
+int mu::notation::bona::countNoteValue(const std::vector<Syllable>& syllables, const std::vector<std::string>& names,
+                                       double unitSecs)
+{
+    // a note and its counts ("sol ki üç": three eighths) from its onset to the next note, not over
+    // a breath after them; one count alone is not steady (a quick "ki")
+    std::vector<double> counts;
+    const size_t M = std::min(syllables.size(), names.size());
+    for (size_t i = 0; i + 1 < M; ++i) {
+        if (isHoldName(names[i]) || isRestName(names[i]) || !isHoldName(names[i + 1])) {
+            continue;
+        }
+        size_t last = i + 1;
+        while (last + 1 < M && isHoldName(names[last + 1])) {
+            ++last;
+        }
+        if (last + 1 >= M) {
+            break;   // the end of the recording: how long it was held is not known
+        }
+        const double total = std::min(syllables[last + 1].onset - syllables[i].onset,
+                                      syllables[last].end - syllables[i].onset + COUNT_BREATH_SECS);
+        counts.push_back(total / double(last - i + 1));
+        i = last;
+    }
+    if (counts.size() < 2 || unitSecs <= 0.0) {
+        return 0;
+    }
+    std::sort(counts.begin(), counts.end());
+    const double eighth = counts[counts.size() / 2];
+    const int doublings = static_cast<int>(std::lround(std::log2(eighth / unitSecs)));
+    return std::clamp(8 << std::clamp(doublings, 0, 2), 8, 32);
 }
 
 std::vector<QuantizedNote> mu::notation::bona::quantizeFree(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks)
@@ -1202,7 +1238,10 @@ constexpr double METER_START_SIGMA = 0.15;   // the tempo at the start, against 
 constexpr double METER_ON_BEAT = 0.3;        // an onset on a beat (not the first of the measure)
 constexpr double METER_HALF_BEAT = 0.9;      // between the beats
 constexpr double METER_OFF_BEAT = 1.4;       // finer
-constexpr double METER_COUNT_COST = 3.0;     // a counted syllable ("re ki üç") not one beat long
+constexpr double METER_COUNT_COST = 3.0;     // a counted syllable ("re ki üç") not an eighth long
+constexpr double COUNT_REST_SECS = 0.25;      // a breath this long after the last count may be a rest
+constexpr double COUNT_REST_COST = 0.5;       // (Kayıt (4) "la ki" and 0.3 s: la4 and an eighth rest, as
+                                              // written; Kayıt (3)'s breaths of 0.15 s after "üç" are not)
 
 //! the cost of an onset at a place of the measure: the first beat cheapest, then the beats
 double placeCost(int place, int unitsPerBeat)
@@ -1265,6 +1304,8 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
         // so the count may be shorter than the time to the next onset
         const double silence = std::max(0.0, syllables[i + 1].onset - syllables[i].end);
         const bool breath = i < counted.size() && counted[i] && !isRest(i + 1);
+        const bool countRest = silenceRests && i < names.size() && isHoldName(names[i]) && !isRest(i + 1)
+                               && (i + 1 >= names.size() || !isHoldName(names[i + 1])) && silence >= COUNT_REST_SECS;
         const double shortest = breath ? interval - std::min(silence, METER_BREATH_SECS) : interval;
         for (int place = 0; place < L; ++place) {
             for (int k = 0; k < K; ++k) {
@@ -1289,8 +1330,11 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
                         if (next == 0 && i + 1 < names.size() && isHoldName(names[i + 1])) {
                             continue;   // a count goes on with the note before: not over the bar line either
                         }
-                        const double countCost = i < counted.size() && counted[i] && unitsPerBeat > 0 && n != unitsPerBeat
-                                                 ? METER_COUNT_COST : 0.0;
+                        // a count is an eighth, as the user counts (in 5/8 the beat; in 4/4 half of it:
+                        // Kayıt (4) "la ki" = la4)
+                        const int eighth = std::max(1, meter.restUnits);
+                        const double countCost = !(i < counted.size() && counted[i]) || n == eighth ? 0.0
+                                                 : countRest && n > eighth ? COUNT_REST_COST : METER_COUNT_COST;
                         const double total = here + tempoCost + timing * timing / 2.0
                                              + placeCost(next, unitsPerBeat) + countCost;
                         const int to = index(next, k2);
@@ -1345,6 +1389,11 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
             const double silence = syllables[i + 1].onset - s.end;
             const bool countedHere = i < counted.size() && counted[i];
             const int restUnits = std::max(1, meter.restUnits);
+            const bool lastCount = i < names.size() && isHoldName(names[i]) && !isRest(i + 1)
+                                   && (i + 1 >= names.size() || !isHoldName(names[i + 1]));
+            if (silenceRests && lastCount && n > restUnits && silence >= COUNT_REST_SECS) {
+                noteUnits = restUnits;   // the count an eighth, the breath after it a rest
+            }
             if (silenceRests && !countedHere && !isRest(i) && !isRest(i + 1) && n > restUnits
                 && silence >= REST_UNITS * restUnits * unitAt[i]) {
                 // the rest in whole shortest rests, the note leaning to the longer value
@@ -1417,6 +1466,7 @@ constexpr double MAX_ALTER_KOMAS = 6.5;    // farther: a wrong pitch or name, th
 constexpr double SHORT_ALTER_SECS = 0.3;   // a shorter note (a fast run overshoots) …
 constexpr double SHORT_ALTER_SEMIS = 1.0;  // … needs this far for an accidental
 constexpr double ALTER_SPREAD = 0.75;      // an unsteady pitch gets no accidental
+constexpr double NEIGHBOUR_SEMIS = 0.35;   // an accidental this near the perde of the next name: that name
 constexpr int DRIFT_REACH = 3;             // the tuning of the singer, from the notes this near
 constexpr double STEADY_SPREAD = 0.6;      // the pitch of a sung syllable stays within this (semitones)
 constexpr int AEU_KOMAS[] = { -8, -5, -4, -1, 0, 1, 4, 5, 8 };
@@ -1642,7 +1692,26 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
                            && std::abs(offKomas) <= MAX_ALTER_KOMAS && syllables[i].pitchSpread <= ALTER_SPREAD;
         if (clear) {
             const int degree = degrees[i];
-            reading.pitches[i].koma = nearestAlteration(komas[degree] + offKomas, komas[degree]);
+            // right on the perde of the next name up or down: that name was sung, the speech
+            // recognition misheard it (Kayıt (4): a "la" heard as "si", written si with a büyük
+            // mücennep bemol)
+            bool renamed = false;
+            for (int dir : { -1, 1 }) {
+                const int other = (degree + dir + 7) % 7;
+                const double wrapSemis = degree + dir > 6 ? 12.0 : (degree + dir < 0 ? -12.0 : 0.0);
+                const double gap = (DEGREE_KOMAS[other] + komas[other] - DEGREE_KOMAS[degree] - komas[degree]) * SEMIS_PER_KOMA
+                                   + wrapSemis;
+                if (std::abs(off - gap) <= NEIGHBOUR_SEMIS) {
+                    reading.pitches[i].step += dir;
+                    reading.pitches[i].koma = komas[other];
+                    reading.pitches[i].offSemis = off - gap;
+                    renamed = true;
+                    break;
+                }
+            }
+            if (!renamed) {
+                reading.pitches[i].koma = nearestAlteration(komas[degree] + offKomas, komas[degree]);
+            }
         }
     }
     return reading;
@@ -1652,6 +1721,9 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
 // Names on the syllables
 
 namespace {
+constexpr double SEARCH_TUNING_STEP = 0.5;  // not sung at first: the tunings tried for the alignment
+constexpr size_t SEARCH_KEPT_TENTHS = 9;     // … and of the names at least this many tenths kept
+constexpr int SEARCH_MAX_KOMAS = 8;          // … and every perde nearer the donanım than this
 constexpr double OVER_SEGMENT = 1.3;       // the finer segmentation for the alignment: this many syllables per name
 constexpr int MAX_GROUP = 6;               // a name takes at most this many pieces
 constexpr double PIECE_COST = 0.4;         // each piece more in a name, after a gap
@@ -1893,23 +1965,54 @@ std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<flo
     }
     SolfegeReading first = readSolfege(syllables, names, keyKomas, middleStep);
 
-    // Sung with names: a finer segmentation, the names put on it by their pitches
-    if (first.sung && !names.empty()) {
+    // A finer segmentation, the names put on it by their pitches: sung with names, or perhaps sung
+    // but the names fell on the wrong syllables (Kayıt (4): one "ki" too early, every name after it
+    // one off, fit 0.40; then the tuning is not known either, each is tried)
+    if (!names.empty()) {
         std::vector<Syllable> pieces = findSyllables(samples, sampleRate, nullptr, minSpacingSecs,
                                                      static_cast<int>(std::ceil(names.size() * OVER_SEGMENT)));
         if (pieces.size() < names.size()) {
             fitSyllables(pieces, names.size());
         }
-        std::vector<std::string> kept;
-        std::vector<Syllable> aligned = alignByPitch(pieces, names, first.komas.size() == 7 ? first.komas : keyKomas, first.tuningSemis,
-                                                     &kept);
-        if (!aligned.empty() && aligned.size() == kept.size()) {
-            SolfegeReading second = readSolfege(aligned, kept, keyKomas, middleStep);
-            if (second.sung && second.fit >= first.fit) {
-                syllables = aligned;
-                first = second;
-                first.names = kept;
+        std::vector<double> tunings;
+        if (first.sung) {
+            tunings.push_back(first.tuningSemis);
+        } else {
+            for (double t = 0.0; t < 12.0; t += SEARCH_TUNING_STEP) {
+                tunings.push_back(first.tuningSemis + t);
             }
+        }
+        SolfegeReading best;
+        std::vector<Syllable> bestAligned;
+        std::vector<std::string> bestKept;
+        for (double tuning : tunings) {
+            std::vector<std::string> kept;
+            std::vector<Syllable> aligned = alignByPitch(pieces, names, first.komas.size() == 7 ? first.komas : keyKomas, tuning, &kept);
+            if (aligned.empty() || aligned.size() != kept.size()) {
+                continue;
+            }
+            SolfegeReading second = readSolfege(aligned, kept, keyKomas, middleStep);
+            if (!first.sung) {
+                // a free search fits speech too (Kayıt (2), spoken: 10 of 29 names left out, Re +8
+                // Sol −8 komas): nearly all names kept, no perde a mücennep off the donanım
+                bool plausible = kept.size() * 10 >= names.size() * SEARCH_KEPT_TENTHS;
+                for (size_t d = 0; plausible && d < second.komas.size() && d < keyKomas.size(); ++d) {
+                    plausible = std::abs(second.komas[d] - keyKomas[d]) < SEARCH_MAX_KOMAS;
+                }
+                if (!plausible) {
+                    continue;
+                }
+            }
+            if (second.sung && second.fit >= first.fit && (bestAligned.empty() || second.fit > best.fit)) {
+                best = second;
+                bestAligned = aligned;
+                bestKept = kept;
+            }
+        }
+        if (!bestAligned.empty()) {
+            syllables = bestAligned;
+            first = best;
+            first.names = bestKept;
         }
     }
     if (first.names.empty()) {
