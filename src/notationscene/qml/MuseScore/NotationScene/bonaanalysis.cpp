@@ -935,9 +935,9 @@ const std::vector<std::pair<std::string, std::string> >& nameSpellings()
         { "me", "mi" }, { "mii", "mi" },
         { "fah", "fa" },
         { "so", "sol" }, { "sole", "sol" }, { "soul", "sol" }, { "sool", "sol" },
-        { "lah", "la" },
+        { "lah", "la" }, { "da", "la" },   // Kayıt (4): "do si da do" for "do si la do"
         { "ti", "si" }, { "sii", "si" },
-        { "es", REST_NAME }, { "ez", REST_NAME }, { "sus", REST_NAME },
+        { "es", REST_NAME }, { "ez", REST_NAME }, { "sus", REST_NAME }, { "s", REST_NAME },   // "fa ki s sol"
         { "ki", HOLD_NAME }, { "iki", HOLD_NAME }, { "uc", HOLD_NAME }, { "us", HOLD_NAME }, { "dort", HOLD_NAME },
         { "bes", HOLD_NAME }, { "alti", HOLD_NAME }, { "yedi", HOLD_NAME }, { "+", HOLD_NAME },
     };
@@ -1001,6 +1001,10 @@ std::vector<std::string> mu::notation::bona::namesFromText(const std::string& te
         const unsigned char c = static_cast<unsigned char>(text[i]);
         if (c >= 0x80 || std::isalpha(c)) {
             word += text[i];
+        } else if (c >= '2' && c <= '7' && word.empty() && (i + 1 >= text.size() || !std::isdigit(static_cast<unsigned char>(text[i + 1])))
+                   && (i == 0 || !std::isdigit(static_cast<unsigned char>(text[i - 1])))) {
+            // a count written as a number: "la ki 3 4" is la ki üç dört
+            names.push_back(HOLD_NAME);
         } else {
             flush();
         }
@@ -1404,6 +1408,9 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
             tick += n * unitTicks;
         } else {
             noteUnits = std::max(1, usualUnits((s.end - s.onset) / unitAt[i] + 0.25));
+            if (i < names.size() && isHoldName(names[i])) {
+                noteUnits = std::max(1, meter.restUnits);   // the last count, an eighth like the others (no tie)
+            }
             const int left = L - (tick / unitTicks + ((startPlace % L) + L) % L) % L;   // to the bar line
             while (noteUnits > left && noteUnits > 1) {
                 noteUnits = usualUnits(noteUnits - 1.0) < noteUnits ? usualUnits(noteUnits - 1.0) : noteUnits - 1;
@@ -1748,6 +1755,11 @@ constexpr double DISCORD_SECS = 0.25;      // a piece of another pitch this long
 constexpr double EDGE_SKIP_COST = 1.2;     // a piece before the first name or after the last (a breath, a noise)
 constexpr double UNKNOWN_PITCH_COST = 1.0;
 constexpr double REST_COST = 0.6;
+constexpr double REST_GAP_SECS = 0.25;     // a spoken "es" / "sus" has no voice: it may be a silence this long
+constexpr double REST_GAP_COST = 0.3;      // between two pieces (Kayıt (5): "sol ki üç sus mi")
+constexpr int REST_IN_GAP = 1000;
+constexpr double REST_SPOKEN_SECS = 0.35;  // a spoken rest is short: a longer piece is a note sung
+constexpr double REST_LONG_COST = 2.0;     // per second longer (Kayıt (5): "sus" on the do after it)          // in the back steps: a rest put on the silence before a piece
 constexpr double MAX_PITCH_COST = 3.0;
 constexpr double NATURAL_COST = 0.5;       // a name sung natural against the donanım
 constexpr double ACCIDENTAL_COST = 0.8;    // with another accidental
@@ -1857,7 +1869,7 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
             }
             cost += best;
         } else if (isRestName(n)) {
-            cost += REST_COST;
+            cost += REST_COST + REST_LONG_COST * std::max(0.0, length - REST_SPOKEN_SECS);
         } else {
             cost += UNKNOWN_PITCH_COST;
         }
@@ -1889,6 +1901,12 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
             if (dp[i][j] + SKIP_NAME_COST < dp[i][j + unit]) {
                 dp[i][j + unit] = dp[i][j] + SKIP_NAME_COST;
                 from[i][j + unit] = -static_cast<int>(unit);
+            }
+            // a rest spoken, its voice too weak to be a piece: the silence before the next piece
+            if (isRestName(names[j]) && i > 0 && i < S && pieces[i].onset - pieces[i - 1].end >= REST_GAP_SECS
+                && dp[i][j] + REST_GAP_COST < dp[i][j + 1]) {
+                dp[i][j + 1] = dp[i][j] + REST_GAP_COST;
+                from[i][j + 1] = REST_IN_GAP;
             }
             for (size_t g = 1; g <= static_cast<size_t>(MAX_GROUP) && i + g <= S; ++g) {
                 const double cost = dp[i][j] + groupCost(i, g, j);
@@ -1922,6 +1940,15 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
                 break;
             }
             --i;
+            continue;
+        }
+        if (g == REST_IN_GAP) {
+            Syllable rest;
+            rest.onset = pieces[i - 1].end;
+            rest.end = pieces[i].onset;
+            rest.peakDb = -99.f;
+            result[j - 1] = rest;
+            --j;
             continue;
         }
         const size_t first = i - g;

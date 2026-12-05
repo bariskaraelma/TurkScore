@@ -580,7 +580,8 @@ void BonaModel::transcribeOrAnalyze()
         "--prompt", QString::fromUtf8(SPEECH_PROMPT),
         "-t", QString::number(threads),
         // not -nt: without timestamps Whisper leaves out most of a long recording (52 s: 11 of 98 names)
-        "-np", "-pp", "-otxt", "-of", textBase,
+        // -sns: without it a sung recording may come back as "(şarkı söylüyor)" (Kayıt (5))
+        "-sns", "-np", "-pp", "-otxt", "-of", textBase,
     };
     m_speechOut.clear();
     m_heardSoFar.clear();
