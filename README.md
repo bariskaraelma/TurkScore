@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Windows** (taşınabilir, kurulum gerekmez) | [TurkScore-0.3-Windows.zip](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.3/TurkScore-0.3-Windows.zip) |
-| **Mac** (Apple Silicon ve Intel) | [TurkScore-0.3-Mac.dmg](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.3/TurkScore-0.3-Mac.dmg) |
+| **Windows** (taşınabilir, kurulum gerekmez) | [TurkScore-0.4-Windows.zip](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.4/TurkScore-0.4-Windows.zip) |
+| **Mac** (Apple Silicon ve Intel) | [TurkScore-0.4-Mac.dmg](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.4/TurkScore-0.4-Mac.dmg) |
 
 Bütün sürümler ve kurulum adımları: **[Sürümler (Releases)](https://github.com/bariskaraelma/TurkScore/releases/latest)**. İndirmek için GitHub hesabı gerekmez.
 
@@ -27,6 +27,8 @@ Geliştirici: **Barış Karaelma**. TurkScore ile Türk müziği notası yazabil
 - **Ahenk:** Bolâhenk'ten Dâvut Mâbeyni'ne ney ahenkleri
 - **Türk arıza ↑/↓ adımları:** ↑/↓ tuşları notayı Türk arızalarının basamaklarıyla yükseltir, alçaltır
 - **Usuller:** 17 usul, Türk müziğindeki sap bağlantılarıyla (Aksak 2+2+2+3, Devr-i Hindî 3+2+2…), düm üst tek alt çizgide; kendi usulünüzü oluşturma, düm/tek çalan usullü metronom
+- **Solfej (sesle nota girişi):** do re mi adlarıyla okuduğunuz solfeji (mikrofon ya da ses dosyası) usule ve donanıma göre notaya yazar
+- **Duyum işaretleri:** notaya +n / −n mandal ya da kayış işareti; yalnız çalarken duyulur
 - **SymbTr eserlerini açma:** SymbTr MusicXML dosyaları Türk makam notası olarak açılır
 - **Türk müziği çalgıları**
 - **Makam Eğitimi:** makam dizileri, usuller ve örnek eserlerle hazır dersler
