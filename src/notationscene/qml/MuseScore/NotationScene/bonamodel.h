@@ -83,6 +83,8 @@ class BonaModel : public QObject, public muse::Contextable, public muse::async::
     Q_PROPERTY(bool speechAvailable READ speechAvailable NOTIFY speechAvailableChanged)
     Q_PROPERTY(QString namesText READ namesText WRITE setNamesText NOTIFY namesTextChanged)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
+    Q_PROPERTY(QString passageText READ passageText NOTIFY passageChanged)
+    Q_PROPERTY(QString adviceText READ adviceText NOTIFY passageChanged)
 
     muse::ContextInject<context::IGlobalContext> globalContext = { this };
     muse::ContextInject<playback::IPlaybackController> playbackController = { this };
@@ -93,7 +95,7 @@ public:
     explicit BonaModel(QObject* parent = nullptr);
     ~BonaModel() override;
 
-    QString state() const;   // "idle", "countin", "recording", "teaching", "transcribing"
+    QString state() const;   // "idle", "countin", "recording", "teaching", "transcribing", "writing"
     double level() const;
     QString micName() const;
     QString statusText() const;
@@ -108,6 +110,8 @@ public:
     bool speechAvailable() const;   // the TurkScore Bona package is installed
     QString namesText() const;      // the names heard (or corrected): "do re mi"
     double progress() const;        // of the speech recognition, 0..1
+    QString passageText() const;    // the usul and the donanım where the writing starts
+    QString adviceText() const;     // what to choose before (an usul, a donanım), if anything
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void toggleRecording();
@@ -140,6 +144,7 @@ signals:
     void speechAvailableChanged();
     void namesTextChanged();
     void progressChanged();
+    void passageChanged();
 
 private:
     void start();
@@ -151,6 +156,9 @@ private:
     bool canUndoWrite() const;
     void updateCanUndo();
     void setProgress(double progress);
+    void writePlan(int measures);   // the notes of the first measures of the analysis
+    void writeNextMeasures();       // two measures more on the screen
+    void updatePassage();
     void onSpeechOutput();
     void onSpeechProgress();
     void onTimer();
@@ -187,7 +195,6 @@ private:
     double m_speechSecsPerSec = 0.7;     // how long the recognition takes per second of sound (learnt)
     QByteArray m_speechOut;              // what whisper-cli printed and was not read yet
     QString m_heardSoFar;                // the text of the windows recognized so far
-    double m_analysisEndSecs = 0.0;      // > 0: write only the sound up to here (while it is still recognized)
     std::vector<std::string> m_names;  // heard by the speech recognition (or corrected); empty: by sound colour
     QString m_namesText;
     double m_level = 0.0;
@@ -203,6 +210,23 @@ private:
     bool m_restoreSpeed = false;
     double m_savedSpeed = 1.0;          // the playback speed before the recording
     double m_recordSpeed = 1.0;         // the playback speed of the recording (the Bona tempo)
+
+    // the analysis being written, two measures at a time (each time all of them again, so that
+    // "Geri al" is one step)
+    struct WritePlan {
+        std::vector<bona::QuantizedNote> notes;
+        std::vector<std::string> names;
+        bona::SolfegeReading reading;
+        std::vector<int> keyKomas;
+        QString doneText;      // the status at the end, after "1.–20. ölçü yazıldı."
+        int measures = 0;      // how many measures the notes reach
+    };
+    WritePlan m_plan;
+    int m_planMeasures = 0;   // written so far
+    QTimer m_writeTimer;
+    QTimer m_passageTimer;
+    QString m_passageText;
+    QString m_adviceText;
 
     // what Bona wrote last, for "Geri al"
     const void* m_writtenNotation = nullptr;

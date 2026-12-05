@@ -6,7 +6,9 @@
  * The syllables are taught once (Heceleri öğret); without them every note is La. "Geri al" undoes
  * what Bona wrote last. With the TurkScore Bona package the names are heard by speech
  * recognition and shown in a text box, to be corrected and written again. "Ses dosyası yükle"
- * writes a recording without a click.
+ * writes a recording without a click. When all is heard the notes are written two measures at a
+ * time. The window shows the usul and the donanım where the writing starts and asks for them
+ * when they are missing.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -54,12 +56,57 @@ StyledDialogView {
     readonly property bool busy: bonaModel.state !== "idle"
     readonly property bool teaching: bonaModel.state === "teaching"
     readonly property bool transcribing: bonaModel.state === "transcribing"
-    readonly property bool recording: root.busy && !root.teaching && !root.transcribing
+    readonly property bool writing: bonaModel.state === "writing"
+    readonly property bool recording: root.busy && !root.teaching && !root.transcribing && !root.writing
 
     ColumnLayout {
         id: content
         anchors.fill: parent
         spacing: 12
+
+        // Where the writing starts: its usul and donanım, and what to choose before (they make the
+        // rhythm and the perdes clearer)
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: passageColumn.implicitHeight + 16
+            radius: 4
+            color: ui.theme.backgroundSecondaryColor
+            border.width: bonaModel.adviceText !== "" ? 1 : 0
+            border.color: ui.theme.accentColor
+
+            ColumnLayout {
+                id: passageColumn
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 4
+
+                StyledTextLabel {
+                    Layout.fillWidth: true
+                    text: bonaModel.passageText !== "" ? bonaModel.passageText : "Açık bir eser yok."
+                    font: ui.theme.bodyBoldFont
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
+                }
+
+                StyledTextLabel {
+                    Layout.fillWidth: true
+                    visible: bonaModel.adviceText !== ""
+                    text: bonaModel.adviceText
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
+                }
+
+                StyledTextLabel {
+                    Layout.fillWidth: true
+                    text: bonaModel.adviceText !== ""
+                          ? "Önce usulü ve donanımı eserde seçin, sonra okuyun: ritim ve perdeler daha doğru yazılır."
+                          : "Usul ve donanım seçili: ritim ölçülere, perdeler donanıma göre yazılır."
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
+                    opacity: 0.7
+                }
+            }
+        }
 
         // Microphone and its level
         RowLayout {
@@ -167,7 +214,7 @@ StyledDialogView {
                 Layout.preferredWidth: 140
                 Layout.preferredHeight: 48
                 accentButton: true
-                enabled: !root.teaching && !root.transcribing
+                enabled: !root.teaching && !root.transcribing && !root.writing
                 icon: root.recording ? IconCode.STOP : IconCode.MICROPHONE
                 text: root.recording ? "Dur" : "Kaydet"
                 orientation: Qt.Horizontal

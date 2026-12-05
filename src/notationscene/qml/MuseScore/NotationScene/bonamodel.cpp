@@ -47,6 +47,7 @@
 #include "engraving/dom/select.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/tempo.h"
+#include "engraving/dom/timesig.h"
 #include "engraving/dom/utils.h"
 #include "engraving/style/style.h"
 #include "engraving/types/constants.h"
@@ -66,8 +67,9 @@ constexpr const char* SPEECH_DOWNLOAD_PAGE = "https://github.com/bariskaraelma/T
 constexpr const char* SPEECH_PROMPT = "do re mi fa sol la si";
 constexpr int SPEECH_TIMEOUT_MS = 10 * 60 * 1000;
 constexpr double FILE_MIN_SPACING_SECS = 0.12;
-constexpr int KEY_MIN_NOTES = 3;      // solfège: a perde sung on this many notes of a name …
-constexpr double KEY_SHARE = 0.6;     // … and this share of them goes into the donanım
+constexpr int WRITE_STEP_MEASURES = 2;   // written on the screen this many measures at a time …
+constexpr int WRITE_STEP_MS = 450;       // … this often
+constexpr int PASSAGE_CHECK_MS = 1000;   // the usul and the donanım of the selection, looked at again
 
 constexpr int MIN_TEMPO = 30;
 constexpr int MAX_TEMPO = 200;
@@ -151,6 +153,50 @@ QString tuningText(double semis)
     return parts.join(" ") + (semis < 0 ? QString(" pes") : QString(" tiz"));
 }
 
+//! "Si bakiye bemol, Do diyez (Hicaz, Hicaz Uzzal, Sultaniyegâh)", "" without accidentals
+QString donanimText(const std::vector<int>& komas)
+{
+    using namespace mu::engraving;
+    static const char LETTERS[] = "CDEFGAB";
+    for (const makam::Donanim& d : makam::donanimlar()) {
+        std::vector<int> those(7, 0);
+        for (const makam::DonanimAcc& acc : d.acc) {
+            those[std::string(LETTERS).find(acc.letter)] = acc.koma;
+        }
+        if (those == komas) {
+            return d.acc.empty() ? QString() : QString("%1 (%2)").arg(QString::fromUtf8(d.text), QString::fromUtf8(d.makamlar));
+        }
+    }
+    static const char* NAMES[] = { "Do", "Re", "Mi", "Fa", "Sol", "La", "Si" };
+    QStringList parts;
+    for (int d = 0; d < 7 && d < static_cast<int>(komas.size()); ++d) {
+        QString accidental;
+        switch (komas[d]) {
+        case 0: continue;
+        case -1: accidental = "koma bemol";
+            break;
+        case -4: accidental = "bakiye bemol";
+            break;
+        case -5: accidental = "bemol";
+            break;
+        case -8: accidental = "büyük mücennep bemol";
+            break;
+        case 1: accidental = "koma diyez";
+            break;
+        case 4: accidental = "diyez";
+            break;
+        case 5: accidental = "küçük mücennep diyez";
+            break;
+        case 8: accidental = "büyük mücennep diyez";
+            break;
+        default: accidental = QString("%1 koma").arg(komas[d]);
+            break;
+        }
+        parts << QString("%1 %2").arg(NAMES[d], accidental);
+    }
+    return parts.join(", ");
+}
+
 QString tempPath(const QString& name)
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(name);
@@ -173,6 +219,10 @@ BonaModel::BonaModel(QObject* parent)
     connect(&m_timer, &QTimer::timeout, this, &BonaModel::onTimer);
     m_progressTimer.setInterval(250);
     connect(&m_progressTimer, &QTimer::timeout, this, &BonaModel::onSpeechProgress);
+    m_writeTimer.setInterval(WRITE_STEP_MS);
+    connect(&m_writeTimer, &QTimer::timeout, this, &BonaModel::writeNextMeasures);
+    m_passageTimer.setInterval(PASSAGE_CHECK_MS);
+    connect(&m_passageTimer, &QTimer::timeout, this, &BonaModel::updatePassage);
 }
 
 BonaModel::~BonaModel()
@@ -184,6 +234,13 @@ void BonaModel::close()
 {
     m_timer.stop();
     m_progressTimer.stop();
+    m_passageTimer.stop();
+    if (m_state == "writing") {
+        // closed while writing: the rest at once
+        m_writeTimer.stop();
+        writePlan(m_plan.measures);
+        setState("idle");
+    }
     if (m_speechProcess) {
         m_speechProcess->disconnect(this);
         m_speechProcess->kill();
@@ -246,6 +303,9 @@ void BonaModel::load()
     m_speechAvailable = QFileInfo::exists(program) && !model.isEmpty();
     m_speechProgram = program;
     m_speechModel = model;
+
+    updatePassage();
+    m_passageTimer.start();
 
     emit gridChanged();
     emit latencyMsChanged();
@@ -544,10 +604,92 @@ void BonaModel::transcribeOrAnalyze()
 
     setState("transcribing");
     setCountText("");
-    setStatusText("Heceler dinleniyor (konuşma tanıma)… Okundukça ölçülere yazılır.");
+    setStatusText("Heceler dinleniyor (konuşma tanıma)… Hepsi dinlenince ölçülere ikişer ikişer yazılır.");
     m_speechClock.start();
     m_progressTimer.start();
     m_speechProcess->start(m_speechProgram, args);
+}
+
+QString BonaModel::passageText() const
+{
+    return m_passageText;
+}
+
+QString BonaModel::adviceText() const
+{
+    return m_adviceText;
+}
+
+void BonaModel::updatePassage()
+{
+    using namespace mu::engraving;
+
+    // where the writing would start: the selection, else the first measure of the first staff
+    QString passage;
+    QStringList advice;
+    INotationPtr notation = globalContext()->currentNotation();
+    Score* score = notation ? notation->elements()->msScore() : nullptr;
+    if (score && score->firstMeasure()) {
+        const Selection& selection = score->selection();
+        Fraction tick = score->firstMeasure()->tick();
+        staff_idx_t staffIdx = 0;
+        bool selected = true;
+        if (selection.isRange()) {
+            tick = selection.tickStart();
+            staffIdx = selection.staffStart();
+        } else if (EngravingItem* item = selection.element()) {
+            tick = item->tick();
+            staffIdx = item->staffIdx();
+        } else {
+            selected = false;
+        }
+        Measure* measure = score->tick2measure(tick);
+        Staff* staff = score->staff(staffIdx);
+        if (measure && staff) {
+            // the usul
+            QString usul;
+            const TimeSig* timeSig = staff->timeSig(measure->tick());
+            const Fraction sig = measure->timesig();
+            if (timeSig) {
+                if (const std::optional<makam::Usul> u = makam::usulOfGroups(timeSig->groups(), timeSig->sig())) {
+                    usul = QString("%1 (%2/%3)").arg(QString::fromStdString(u->name)).arg(sig.numerator()).arg(sig.denominator());
+                }
+            }
+            if (usul.isEmpty()) {
+                usul = QString("%1/%2").arg(sig.numerator()).arg(sig.denominator());
+                if (sig == Fraction(4, 4)) {
+                    advice << "Usul seçilmemiş görünüyor (4/4). Okuyacağınız usulü seçin: ritim ölçülere ona göre yerleşir.";
+                }
+            }
+
+            // the donanım
+            std::vector<int> komas = makam::keySigKomas(staff->keySigEvent(measure->tick()));
+            komas.resize(7, 0);
+            const QString donanim = donanimText(komas);
+            if (donanim.isEmpty()) {
+                advice << "Donanım seçilmemiş. Makamın donanımını seçin (Hicaz: Si bakiye bemol, Do diyez): "
+                          "perdeler ona göre okunur, notalar arızasız yazılır.";
+            }
+
+            // a transposing instrument: the donanım and the notes are written transposed
+            const Interval transposition = staff->part() ? staff->part()->instrument(measure->tick())->transpose() : Interval();
+            if (transposition.chromatic != 0 && !score->style().styleB(Sid::concertPitch)) {
+                advice << "Bu dizeğin çalgısı aktarımlı: donanım ve notalar aktarılarak yazılır. "
+                          "Konser perdesini açın ya da aktarımsız bir çalgı seçin.";
+            }
+
+            passage = QString("%1%2. ölçü · Usul: %3 · Donanım: %4")
+                      .arg(selected ? QString() : QString("Seçim yok: "))
+                      .arg(measure->no() + 1)
+                      .arg(usul, donanim.isEmpty() ? QString("yok") : donanim);
+        }
+    }
+    const QString adviceText = advice.join("\n");
+    if (passage != m_passageText || adviceText != m_adviceText) {
+        m_passageText = passage;
+        m_adviceText = adviceText;
+        emit passageChanged();
+    }
 }
 
 double BonaModel::progress() const
@@ -585,40 +727,24 @@ void BonaModel::onSpeechOutput()
         m_reportedPercent = std::max(m_reportedPercent, it.next().captured(1).toInt());
     }
 
-    // "[00:00:00.000 --> 00:00:29.000]   do re mi …": a window recognized; what was sung up to its
-    // end is written at once (the next one writes it again, longer)
+    // "[00:00:00.000 --> 00:00:29.000]   do re mi …": a window recognized, its names shown (the
+    // notes are written when all of it is heard: the user wants it so, 2026-12-05)
     m_speechOut += m_speechProcess->readAllStandardOutput();
     static const QRegularExpression segmentLine("^\\[(\\d+):(\\d+):([\\d.]+) --> (\\d+):(\\d+):([\\d.]+)\\]\\s*(.*)$");
     int newline;
     bool heardMore = false;
-    double endSecs = 0.0;
     while ((newline = m_speechOut.indexOf('\n')) >= 0) {
         const QString line = QString::fromUtf8(m_speechOut.left(newline)).trimmed();
         m_speechOut.remove(0, newline + 1);
         const QRegularExpressionMatch match = segmentLine.match(line);
         if (match.hasMatch()) {
             m_heardSoFar += " " + match.captured(7);
-            endSecs = match.captured(4).toInt() * 3600.0 + match.captured(5).toInt() * 60.0 + match.captured(6).toDouble();
             heardMore = true;
         }
     }
-    const double soundSecs = double(m_samples.size()) / bona::MicRecorder::SAMPLE_RATE;
-    if (!heardMore || endSecs >= soundSecs - 0.5) {
-        return;   // the last window: written when the recognition ends
+    if (heardMore) {
+        setNamesText(QString::fromStdString(bona::namesToText(bona::namesFromText(m_heardSoFar.toStdString()))));
     }
-    std::vector<std::string> names = bona::namesFromText(m_heardSoFar.toStdString());
-    if (names.size() < 2) {
-        return;
-    }
-    m_names = names;
-    setNamesText(QString::fromStdString(bona::namesToText(m_names)));
-    if (m_hasWritten) {
-        undoLastWrite();   // the part written before: again, longer
-    }
-    m_analysisEndSecs = endSecs;
-    analyzeAndWrite();
-    m_analysisEndSecs = 0.0;
-    setStatusText(QString("Heceler dinleniyor… İlk %1 saniye yazıldı, gerisi dinleniyor.").arg(std::lround(endSecs)));
 }
 
 void BonaModel::onTranscribed(bool ok)
@@ -637,9 +763,6 @@ void BonaModel::onTranscribed(bool ok)
     }
     setProgress(1.0);
     setState("idle");
-    if (m_hasWritten) {
-        undoLastWrite();   // what was written while it was recognized: now all of it
-    }
 
     QString text;
     QFile file(tempPath("makam-bona-konusma.txt"));
@@ -649,10 +772,13 @@ void BonaModel::onTranscribed(bool ok)
     m_names = bona::namesFromText(text.toStdString());
     setNamesText(QString::fromStdString(bona::namesToText(m_names)));
     analyzeAndWrite();
-    if (!ok) {
-        setStatusText(m_statusText + " (Konuşma tanıma çalışmadı; heceler sesin renginden tanındı.)");
-    } else if (m_names.empty()) {
-        setStatusText(m_statusText + " (Konuşma tanıma hece adı duymadı; heceler sesin renginden tanındı.)");
+    const QString note = !ok ? QString(" (Konuşma tanıma çalışmadı; heceler sesin renginden tanındı.)")
+                         : m_names.empty() ? QString(" (Konuşma tanıma hece adı duymadı; heceler sesin renginden tanındı.)")
+                         : QString();
+    if (m_state == "writing") {
+        m_plan.doneText += note;   // shown when all of it is written
+    } else {
+        setStatusText(m_statusText + note);
     }
 }
 
@@ -964,13 +1090,7 @@ void BonaModel::analyzeAndWrite()
         }
     };
 
-    // While the recognition goes on: the sound up to the end of what it recognized
-    std::vector<float> partSamples;
-    if (m_analysisEndSecs > 0.0) {
-        const size_t end = std::min(m_samples.size(), static_cast<size_t>(m_analysisEndSecs * bona::MicRecorder::SAMPLE_RATE));
-        partSamples.assign(m_samples.begin(), m_samples.begin() + end);
-    }
-    const std::vector<float>& samples = m_analysisEndSecs > 0.0 ? partSamples : m_samples;
+    const std::vector<float>& samples = m_samples;
 
     if (m_fromFile) {
         // No click: the unit (the smallest note) from the onsets
@@ -1098,6 +1218,88 @@ void BonaModel::analyzeAndWrite()
         return;
     }
 
+    // The log: the donanım of the staff (the user chooses it, Bona does not write one)
+    {
+        Staff* writeStaff = score->staff(m_staffIdx);
+        const Interval transposition = writeStaff && writeStaff->part() ? writeStaff->part()->instrument(startTick)->transpose() : Interval();
+        QFile logFile(tempPath("makam-bona-son.txt"));
+        if (logFile.open(QIODevice::Append | QIODevice::Text)) {
+            QTextStream(&logFile) << QString("donanim: dizekte %1 %2 %3 %4 %5 %6 %7, aktarim %8 yarim ses, konser perdesi %9\n")
+                .arg(keyKomas[0]).arg(keyKomas[1]).arg(keyKomas[2]).arg(keyKomas[3]).arg(keyKomas[4]).arg(keyKomas[5])
+                .arg(keyKomas[6]).arg(transposition.chromatic).arg(score->style().styleB(Sid::concertPitch) ? "acik" : "kapali");
+        }
+    }
+
+    QString shiftText;
+    if (m_fromFile) {
+        const double quarterBpm = unitSecs > 0.0 ? 60.0 / (unitSecs * unitValue / 4.0) : 0.0;
+        shiftText = QString(" Kaydın temposu ♩≈%1 bulundu (en kısa nota %2'lik).").arg(std::lround(quarterBpm)).arg(unitValue);
+    } else if (shiftMs >= 10) {
+        shiftText = QString(" Klikten ortalama %1 ms geç okudunuz; düzeltildi.").arg(shiftMs);
+    } else if (shiftMs <= -10) {
+        shiftText = QString(" Klikten ortalama %1 ms erken okudunuz; düzeltildi.").arg(-shiftMs);
+    }
+    QString pitchText = heard
+                        ? QString(" Yanlış duyulan heceyi kutuda düzeltip Bu hecelerle yaz'a basabilirsiniz.")
+                        : (m_syllables.empty() && !reading.sung ? QString(" Heceler öğretilmediği için notalar La yazıldı.") : QString());
+    if (reading.sung) {
+        pitchText = QString(" Perdeli solfej olarak okundu (sesiniz yazılandan %1); oktav ve arızalar sesten alındı.")
+                    .arg(tuningText(reading.tuningSemis)) + pitchText;
+    }
+    // Written two measures at a time (all of the analysis is ready: the screen follows it)
+    m_plan = WritePlan();
+    m_plan.notes = notes;
+    m_plan.names = names;
+    m_plan.reading = reading;
+    m_plan.keyKomas = keyKomas;
+    m_plan.doneText = shiftText + pitchText;
+    {
+        const Measure* first = score->tick2measure(startTick);
+        const Fraction lastTick = startTick + Fraction::fromTicks(notes.back().tick + notes.back().duration - 1);
+        const Measure* last = score->tick2measure(lastTick);
+        m_plan.measures = first && last ? last->no() - first->no() + 1 : 1;
+    }
+    m_planMeasures = 0;
+    setState("writing");
+    writeNextMeasures();
+    if (m_state == "writing") {
+        m_writeTimer.start();
+    }
+}
+
+void BonaModel::writeNextMeasures()
+{
+    if (m_state != "writing") {
+        m_writeTimer.stop();
+        return;
+    }
+    m_planMeasures = std::min(m_plan.measures, m_planMeasures + WRITE_STEP_MEASURES);
+    writePlan(m_planMeasures);
+    if (m_planMeasures >= m_plan.measures) {
+        m_writeTimer.stop();
+        setState("idle");
+        updateCanUndo();
+    }
+}
+
+void BonaModel::writePlan(int measures)
+{
+    using namespace mu::engraving;
+
+    INotationPtr notation = globalContext()->currentNotation();
+    Score* score = notation ? notation->elements()->msScore() : nullptr;
+    if (!score || m_plan.notes.empty()) {
+        return;
+    }
+    // the measures written before: again, with two more
+    if (m_hasWritten) {
+        undoLastWrite();
+    }
+    const std::vector<bona::QuantizedNote>& notes = m_plan.notes;
+    const std::vector<std::string>& names = m_plan.names;
+    const bona::SolfegeReading& reading = m_plan.reading;
+    const std::vector<int>& keyKomas = m_plan.keyKomas;
+
     // Writing: from the start of the measure, rests in the gaps, and what an earlier analysis of
     // the same recording wrote further is cleared
     const track_idx_t track = staff2track(m_staffIdx);
@@ -1109,80 +1311,21 @@ void BonaModel::analyzeAndWrite()
     std::map<int, int> carry;          // solfège: step -> koma of an accidental, until the end of the measure
     const Measure* carryMeasure = nullptr;
 
+    // the end of the measures to write
+    const Measure* limitMeasure = score->tick2measure(start);
+    for (int m = 0; m < measures && limitMeasure; ++m) {
+        limitMeasure = limitMeasure->nextMeasure();
+    }
+    const Fraction limit = limitMeasure ? limitMeasure->tick() : score->endTick();
+
     INotationUndoStackPtr undoStack = notation->undoStack();
     undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Bona"));
 
-    // Solfège: a perde the voice sings on most notes of a name (si and do of a Hicaz on a staff
-    // without its donanım) goes into the donanım, at the start of the measure
-    QString keyText;
-    const Measure* startMeasure = score->tick2measure(start);
-    Staff* writeStaff = score->staff(m_staffIdx);
-    const Interval transposition = writeStaff && writeStaff->part() ? writeStaff->part()->instrument(start)->transpose() : Interval();
-    const bool writtenAsSounding = transposition.chromatic == 0 || score->style().styleB(Sid::concertPitch);
-    QString keyLog = QString("donanim: dizekte %1 %2 %3 %4 %5 %6 %7, aktarim %8 yarim ses, konser perdesi %9")
-                     .arg(keyKomas[0]).arg(keyKomas[1]).arg(keyKomas[2]).arg(keyKomas[3]).arg(keyKomas[4]).arg(keyKomas[5])
-                     .arg(keyKomas[6]).arg(transposition.chromatic).arg(score->style().styleB(Sid::concertPitch) ? "acik" : "kapali");
-    // not while it is still recognized (written again and again), not on a transposing staff
-    // (MuseScore adds the instrument's own key to it)
-    if (m_analysisEndSecs <= 0.0 && writeStaff && writtenAsSounding
-        && reading.sung && reading.komas.size() == 7 && startMeasure && startMeasure->tick() == start) {
-        std::vector<int> newKey = keyKomas;
-        for (int d = 0; d < 7; ++d) {
-            int all = 0;
-            int onKey = 0;
-            for (const bona::SungPitch& p : reading.pitches) {
-                if (p.step >= 0 && ((p.step % 7) + 7) % 7 == d) {
-                    ++all;
-                    onKey += p.koma == reading.komas[d];
-                }
-            }
-            if (onKey >= KEY_MIN_NOTES && onKey >= KEY_SHARE * all) {
-                newKey[d] = reading.komas[d];
-            }
-        }
-        if (newKey != keyKomas) {
-            makam::Donanim donanim;
-            static const char LETTERS[] = "CDEFGAB";
-            for (char letter : std::string("BEADGCF")) {   // the flats, then the sharps, in the usual order
-                const int d = static_cast<int>(std::string(LETTERS).find(letter));
-                if (newKey[d] < 0) {
-                    donanim.acc.push_back({ letter, newKey[d] });
-                }
-            }
-            for (char letter : std::string("FCGDAEB")) {
-                const int d = static_cast<int>(std::string(LETTERS).find(letter));
-                if (newKey[d] > 0) {
-                    donanim.acc.push_back({ letter, newKey[d] });
-                }
-            }
-            const KeySigEvent oldKey = writeStaff->keySigEvent(start);
-            score->undoChangeKeySig(writeStaff, start, makam::donanimKeySigEvent(donanim));
-            // checked: the staff must read exactly this donanım, else the old one goes back and the
-            // notes get accidentals
-            std::vector<int> readKey = makam::keySigKomas(writeStaff->keySigEvent(start));
-            readKey.resize(7, 0);
-            keyLog += QString(", yazilmak istenen %1 %2 %3 %4 %5 %6 %7, okunan %8 %9 %10 %11 %12 %13 %14")
-                      .arg(newKey[0]).arg(newKey[1]).arg(newKey[2]).arg(newKey[3]).arg(newKey[4]).arg(newKey[5]).arg(newKey[6])
-                      .arg(readKey[0]).arg(readKey[1]).arg(readKey[2]).arg(readKey[3]).arg(readKey[4]).arg(readKey[5]).arg(readKey[6]);
-            if (readKey == newKey) {
-                keyKomas = newKey;
-                keyText = QString(" Sesinizdeki perdeler donanıma yazıldı.");
-            } else {
-                score->undoChangeKeySig(writeStaff, start, oldKey);
-                keyLog += ", uymadi: eski donanim geri kondu";
-            }
-        }
-    }
-
-    {
-        QFile logFile(tempPath("makam-bona-son.txt"));
-        if (logFile.open(QIODevice::Append | QIODevice::Text)) {
-            QTextStream(&logFile) << keyLog << "\n";
-        }
-    }
-
     for (const bona::QuantizedNote& n : notes) {
         const Fraction tick = start + Fraction::fromTicks(n.tick);
+        if (tick >= limit) {
+            break;
+        }
         if (tick > cur) {
             if (!putNoteRest(score, track, cur, tick - cur, -1)) {
                 break;
@@ -1273,27 +1416,14 @@ void BonaModel::analyzeAndWrite()
     m_resultText = QString("%1 nota: %2").arg(written).arg(writtenNames.join("  "));
     emit resultTextChanged();
 
-    QString shiftText;
-    if (m_fromFile) {
-        const double quarterBpm = unitSecs > 0.0 ? 60.0 / (unitSecs * unitValue / 4.0) : 0.0;
-        shiftText = QString(" Kaydın temposu ♩≈%1 bulundu (en kısa nota %2'lik).").arg(std::lround(quarterBpm)).arg(unitValue);
-    } else if (shiftMs >= 10) {
-        shiftText = QString(" Klikten ortalama %1 ms geç okudunuz; düzeltildi.").arg(shiftMs);
-    } else if (shiftMs <= -10) {
-        shiftText = QString(" Klikten ortalama %1 ms erken okudunuz; düzeltildi.").arg(-shiftMs);
-    }
-    QString pitchText = heard
-                        ? QString(" Yanlış duyulan heceyi kutuda düzeltip Bu hecelerle yaz'a basabilirsiniz.")
-                        : (m_syllables.empty() && !reading.sung ? QString(" Heceler öğretilmediği için notalar La yazıldı.") : QString());
-    if (reading.sung) {
-        pitchText = QString(" Perdeli solfej olarak okundu (sesiniz yazılandan %1); oktav ve arızalar sesten alındı.")
-                    .arg(tuningText(reading.tuningSemis)) + keyText + pitchText;
-    }
     const Measure* lastMeasure = score->tick2measure(end - Fraction::fromTicks(1));
-    setStatusText(QString("%1.–%2. ölçü yazıldı.%3%4 Yanlışsa Geri al'a basın.")
-                  .arg(score->tick2measure(start)->no() + 1)
-                  .arg(lastMeasure ? lastMeasure->no() + 1 : score->tick2measure(start)->no() + 1)
-                  .arg(shiftText, pitchText));
+    const QString measuresText = QString("%1.–%2. ölçü").arg(score->tick2measure(start)->no() + 1)
+                                 .arg(lastMeasure ? lastMeasure->no() + 1 : score->tick2measure(start)->no() + 1);
+    if (measures >= m_plan.measures) {
+        setStatusText(QString("%1 yazıldı.%2 Yanlışsa Geri al'a basın.").arg(measuresText, m_plan.doneText));
+    } else {
+        setStatusText(QString("Yazılıyor… %1").arg(measuresText));
+    }
 }
 
 void BonaModel::setState(const QString& state)
