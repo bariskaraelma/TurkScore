@@ -42,6 +42,8 @@ struct Syllable {
     int fricationFrames = 0;     // 10 ms frames of hiss (s, f) just before the voice
     float pitch = 0.f;           // MIDI note (fractional) of the vowel, 0 if not voiced enough
     float pitchSpread = 0.f;     // semitones between the 20% and 80% pitch of the vowel (sung: small)
+    float onsetDipDb = 99.f;     // how far the loudness fell just before it (99: after a silence); a
+                                 // consonant falls, a pitch that glides on does not
 };
 
 struct AnalysisInfo {

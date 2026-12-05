@@ -542,6 +542,22 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
                 s.onset = frameTime(a) + (k > 0 ? LEGATO_ONSET_SECS : 0.0);
                 s.end = k + 1 < onsets.size() ? frameTime(b) + LEGATO_ONSET_SECS : frameTime(run.end - 1);
                 s.peakDb = *std::max_element(db.begin() + a, db.begin() + b);
+                if (k > 0) {
+                    // the lowest point near the onset against the loudness on both sides
+                    int low = a;
+                    for (int j = std::max(run.start, a - DIP_EDGE_FRAMES); j <= std::min(run.end - 1, a + DIP_EDGE_FRAMES); ++j) {
+                        low = smooth[j] < smooth[low] ? j : low;
+                    }
+                    float leftMax = smooth[low];
+                    for (int j = std::max(run.start, low - DIP_REACH_FRAMES); j < low; ++j) {
+                        leftMax = std::max(leftMax, smooth[j]);
+                    }
+                    float rightMax = smooth[low];
+                    for (int j = low + 1; j <= std::min(run.end - 1, low + DIP_REACH_FRAMES); ++j) {
+                        rightMax = std::max(rightMax, smooth[j]);
+                    }
+                    s.onsetDipDb = std::min(leftMax, rightMax) - smooth[low];
+                }
 
                 // the vowel: the middle half
                 const int quarter = (b - a) / 4;
@@ -1343,6 +1359,10 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
             while (noteUnits > left && noteUnits > 1) {
                 noteUnits = usualUnits(noteUnits - 1.0) < noteUnits ? usualUnits(noteUnits - 1.0) : noteUnits - 1;
             }
+            // the measure is not left with a short rest: the last note goes on to the bar line
+            if (noteUnits < left && left <= noteUnits + std::max(1, unitsPerBeat) && usualUnits(left) == left) {
+                noteUnits = left;
+            }
             notes.push_back({ tick, noteUnits * unitTicks, static_cast<int>(i) });
         }
     }
@@ -1391,7 +1411,8 @@ constexpr double OTHER_PERDE_SEMIS = 0.3;  // a perde other than the donanım's:
 constexpr double SUNG_FIT = 0.6;           // this share of the named notes fit: sung (solfège)
 constexpr int SUNG_MIN_NOTES = 4;
 constexpr double SUNG_STEADY = 0.5;        // and this share hold a steady pitch
-constexpr double ALTER_SEMIS = 0.6;        // this far from the donanım (after the local tuning): an accidental
+constexpr double ALTER_SEMIS = 0.7;        // this far from the donanım (after the local tuning): an accidental
+                                           // (0.6: a flat la of Kayıt (3) got a bakiye bemol)
 constexpr double MAX_ALTER_KOMAS = 6.5;    // farther: a wrong pitch or name, the donanım stays
 constexpr double SHORT_ALTER_SECS = 0.3;   // a shorter note (a fast run overshoots) …
 constexpr double SHORT_ALTER_SEMIS = 1.0;  // … needs this far for an accidental
@@ -1641,6 +1662,13 @@ constexpr double SILENT_GAP_SECS = 0.1;
 constexpr double HOLD_COST = 0.5;          // a count: sung on any pitch (it often glides down)
 constexpr double SKIP_NAME_COST = 1.5;     // a name heard that is not in the singing (the speech
                                            // recognition repeated "la ki üç")
+constexpr double GLIDE_SEMIS = 0.7;        // a piece whose pitch moves this much glides (into a note);
+constexpr double GLIDE_DIP_DB = 5.0;       // the piece after it, the loudness falling less than this,
+constexpr double GLIDE_ONSET_COST = 2.0;   // goes on with it: the same name does not start again there
+constexpr double SAME_NAME_COST = 0.5;     // the same name again where the loudness does not fall
+                                           // (Kayıt (3) 16. ölçü: "do do", the second at the dip)
+                                           // (Kayıt (3) 13. ölçü: "re re re re", one re put on the scoop
+                                           // of another and the first one on the count before)
 constexpr double VIBRATO_SEMIS = 0.6;      // pieces of a name this near its pitch are the same note
 constexpr double SHORT_NAME_SECS = 0.16;   // a sung name is hardly shorter
 constexpr double SHORT_NAME_COST = 15.0;   // per second shorter
@@ -1706,6 +1734,12 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
         for (size_t k = first + 1; k < first + count; ++k) {
             const double gap = pieces[k].onset - pieces[k - 1].end;
             cost += gap <= JOINED_GAP_SECS ? JOINED_PIECE_COST : (gap >= SILENT_GAP_SECS ? SILENT_PIECE_COST : PIECE_COST);
+        }
+        if (name > 0 && first > 0 && !hold && names[name - 1] == n && pieces[first].onsetDipDb < GLIDE_DIP_DB
+            && pieces[first].onset - pieces[first - 1].end <= JOINED_GAP_SECS) {
+            // the same name again with no consonant: rather where the loudness falls; inside a glide
+            // hardly at all (one note)
+            cost += pieces[first - 1].pitchSpread >= GLIDE_SEMIS ? GLIDE_ONSET_COST : SAME_NAME_COST;
         }
         const double length = pieces[first + count - 1].end - pieces[first].onset;
         if (length < SHORT_NAME_SECS) {
