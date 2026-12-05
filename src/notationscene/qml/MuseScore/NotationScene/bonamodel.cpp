@@ -849,15 +849,37 @@ void BonaModel::analyzeAndWrite()
     int shiftMs = 0;
     double unitSecs = 0.0;
     int unitValue = 0;
+    bona::Meter meter;
+
+    // The names of the syllables: heard, or by sound colour
+    std::vector<std::string> names;
+    auto findNames = [&]() {
+        names.clear();
+        for (size_t i = 0; i < syllables.size(); ++i) {
+            names.push_back(heard && i < m_names.size() ? m_names[i] : bona::recognize(syllables[i], m_syllables));
+        }
+    };
 
     if (m_fromFile) {
-        // No click: the unit (the smallest note) from the onsets, following the singer
+        // No click: the unit (the smallest note) from the onsets
         syllables = bona::syllablesOfNames(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
                                            keyKomas, middleStep, &reading);
+        findNames();
         unitSecs = bona::estimateUnitSecs(syllables);
         unitValue = bona::unitNoteValue(unitSecs);
-        gridTicks = Constants::DIVISION * 4 / unitValue;
-        notes = bona::quantizeFree(syllables, unitSecs, gridTicks);
+
+        // In the measure of the start: the place of each onset and a slowly moving tempo chosen
+        // together, on a grid of at least half the beat (16ths in 5/8)
+        const Measure* measure = score->tick2measure(startTick);
+        const Fraction timesig = measure ? measure->timesig() : Fraction(4, 4);
+        const int denominator = std::max(1, timesig.denominator());
+        const int gridValue = std::clamp(std::max(unitValue, 2 * denominator), 4, 64);
+        gridTicks = Constants::DIVISION * 4 / gridValue;
+        meter.measureUnits = timesig.ticks() / gridTicks;
+        meter.unitsPerBeat = std::max(1, Constants::DIVISION * 4 / denominator / gridTicks);
+        meter.startPlace = measure ? (startTick - measure->tick()).ticks() / gridTicks : 0;
+        meter.restUnits = std::max(1, Constants::DIVISION / 2 / gridTicks);
+        notes = bona::quantizeInMeasure(syllables, unitSecs * unitValue / gridValue, gridTicks, meter, true, names);
     } else {
         // Microphone time -> playback time: the median of the offsets
         std::vector<double> offsets = m_offsets;
@@ -905,11 +927,7 @@ void BonaModel::analyzeAndWrite()
         notes = bona::quantize(spans, gridTicks);
     }
 
-    // The names of the syllables: heard, or by sound colour
-    std::vector<std::string> names;
-    for (size_t i = 0; i < syllables.size(); ++i) {
-        names.push_back(heard && i < m_names.size() ? m_names[i] : bona::recognize(syllables[i], m_syllables));
-    }
+    findNames();
 
     // "ki", "üç": the note before goes on
     notes = bona::joinHolds(notes, names);
@@ -923,7 +941,8 @@ void BonaModel::analyzeAndWrite()
             out << "ses (dB): sessizlik " << info.noiseDb << ", en yüksek " << info.peakDb << ", eşik " << info.thresholdDb << "\n";
             out << "duyulan adlar (" << m_names.size() << "): " << m_namesText << "\n";
             if (m_fromFile) {
-                out << "dosya: " << m_fileName << ", birim sn: " << unitSecs << " (" << unitValue << "'lik)\n";
+                out << "dosya: " << m_fileName << ", birim sn: " << unitSecs << " (" << unitValue << "'lik), ölçü "
+                    << meter.measureUnits << " birim, vuruş " << meter.unitsPerBeat << ", başlangıç " << meter.startPlace << "\n";
             } else {
                 out << "mikrofon: " << micName() << "\n";
                 out << "kayit basi (mikrofon sn): " << m_recordingStartSecs << ", fark (medyan): " << offset

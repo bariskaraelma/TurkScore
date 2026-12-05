@@ -126,6 +126,24 @@ int unitNoteValue(double unitSecs);
 //! following a singer who slowly speeds up or slows down
 std::vector<QuantizedNote> quantizeFree(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks);
 
+//! the notes of a recording without a click, in a meter: the place of each onset in the measure
+//! and a slowly moving tempo chosen together for the whole recording, the onsets mostly on the
+//! beats and on the first beat of the measure; a rest after a long silence if silenceRests; the
+//! names (if heard): a counted
+//! syllable ("re ki üç") is one beat and a silence after it a breath, "es" a rest of its whole time
+struct Meter {
+    int measureUnits = 0;   // a measure, in units
+    int unitsPerBeat = 0;   // a beat (the note of the time signature), in units
+    int startPlace = 0;     // the first onset, in units from the start of its measure
+    int restUnits = 1;      // the shortest rest a silence is written as (an eighth), in units
+};
+
+std::vector<QuantizedNote> quantizeInMeasure(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks,
+                                             const Meter& meter, bool silenceRests, const std::vector<std::string>& names = {});
+
+//! the syllables counted in beats: a count word ("ki", "üç") and the note it holds ("re ki üç")
+std::vector<bool> countedSyllables(const std::vector<std::string>& names);
+
 //! the counts ("ki", "üç": HOLD_NAME) joined to the note before them
 std::vector<QuantizedNote> joinHolds(const std::vector<QuantizedNote>& notes, const std::vector<std::string>& names);
 

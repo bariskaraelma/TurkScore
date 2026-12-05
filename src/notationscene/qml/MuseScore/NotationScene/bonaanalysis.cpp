@@ -1171,6 +1171,189 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeFree(const std::vector<Sy
     return notes;
 }
 
+// Rhythm in the measure
+
+namespace {
+constexpr double METER_TEMPO_LOW = 0.65;     // the unit may go from 65% …
+constexpr double METER_TEMPO_HIGH = 1.5;     // … to 150% of the estimated one
+constexpr double METER_TEMPO_STEP = 1.03;    // tempo steps of 3%
+constexpr int METER_TEMPO_MOVE = 2;          // at most this many steps from one note to the next
+constexpr double METER_TIMING_SECS = 0.05;   // a sung length is this near its written one (an onset is
+constexpr double METER_TIMING_SHARE = 0.12;  // found a little early or late) and this share of it
+constexpr double METER_TEMPO_SIGMA = 0.04;   // the tempo moves this little from one note to the next (log)
+constexpr double METER_BREATH_SECS = 0.7;    // a breath before an onset may take this much of the note before
+constexpr double METER_START_SIGMA = 0.15;   // the tempo at the start, against the estimated unit (log)
+constexpr double METER_ON_BEAT = 0.3;        // an onset on a beat (not the first of the measure)
+constexpr double METER_HALF_BEAT = 0.9;      // between the beats
+constexpr double METER_OFF_BEAT = 1.4;       // finer
+constexpr double METER_COUNT_COST = 3.0;     // a counted syllable ("re ki üç") not one beat long
+
+//! the cost of an onset at a place of the measure: the first beat cheapest, then the beats
+double placeCost(int place, int unitsPerBeat)
+{
+    if (place == 0) {
+        return 0.0;
+    }
+    if (unitsPerBeat <= 0 || place % unitsPerBeat == 0) {
+        return METER_ON_BEAT;
+    }
+    if (unitsPerBeat % 2 == 0 && place % (unitsPerBeat / 2) == 0) {
+        return METER_HALF_BEAT;
+    }
+    return METER_OFF_BEAT;
+}
+}
+
+std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks,
+                                                                 const Meter& meter, bool silenceRests, const std::vector<std::string>& names)
+{
+    const int measureUnits = meter.measureUnits;
+    const int unitsPerBeat = meter.unitsPerBeat;
+    const int startPlace = meter.startPlace;
+    const std::vector<bool> counted = countedSyllables(names);
+    auto isRest = [&](size_t i) { return i < names.size() && isRestName(names[i]); };
+    const size_t M = syllables.size();
+    if (M == 0 || unitSecs <= 0.0 || unitTicks <= 0 || measureUnits <= 0) {
+        return quantizeFree(syllables, unitSecs, unitTicks);
+    }
+
+    std::vector<double> tempos;   // the unit, in seconds
+    for (double f = METER_TEMPO_LOW; f <= METER_TEMPO_HIGH; f *= METER_TEMPO_STEP) {
+        tempos.push_back(unitSecs * f);
+    }
+    const int K = static_cast<int>(tempos.size());
+    const int L = measureUnits;
+    static const int USUAL[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
+
+    // cost[i][place][tempo]; back: the place, the tempo and the units before
+    const double INF = 1e18;
+    auto index = [&](int place, int k) { return place * K + k; };
+    std::vector<std::vector<double> > cost(M, std::vector<double>(L * K, INF));
+    std::vector<std::vector<int> > backPlace(M, std::vector<int>(L * K, -1));
+    std::vector<std::vector<int> > backTempo(M, std::vector<int>(L * K, -1));
+    std::vector<std::vector<int> > backUnits(M, std::vector<int>(L * K, 0));
+
+    // the first note where the writing starts (mostly the first beat of a measure)
+    const int first = ((startPlace % L) + L) % L;
+    for (int k = 0; k < K; ++k) {
+        const double d = std::log(tempos[k] / unitSecs);
+        cost[0][index(first, k)] = d * d / (2.0 * METER_START_SIGMA * METER_START_SIGMA);
+    }
+
+    for (size_t i = 0; i + 1 < M; ++i) {
+        const double interval = syllables[i + 1].onset - syllables[i].onset;
+        if (interval <= 0.0) {
+            continue;
+        }
+        // A breath after a count ("re ki üç", its length known): the next onset may be a little late,
+        // so the count may be shorter than the time to the next onset
+        const double silence = std::max(0.0, syllables[i + 1].onset - syllables[i].end);
+        const bool breath = i < counted.size() && counted[i] && !isRest(i + 1);
+        const double shortest = breath ? interval - std::min(silence, METER_BREATH_SECS) : interval;
+        for (int place = 0; place < L; ++place) {
+            for (int k = 0; k < K; ++k) {
+                const double here = cost[i][index(place, k)];
+                if (here >= INF) {
+                    continue;
+                }
+                for (int k2 = std::max(0, k - METER_TEMPO_MOVE); k2 <= std::min(K - 1, k + METER_TEMPO_MOVE); ++k2) {
+                    const double move = std::log(tempos[k2] / tempos[k]);
+                    const double tempoCost = move * move / (2.0 * METER_TEMPO_SIGMA * METER_TEMPO_SIGMA);
+                    for (int n : USUAL) {
+                        const double written = n * tempos[k2];
+                        const double sung = std::clamp(written, shortest, interval);   // the nearest sung length
+                        if (std::abs(std::log(sung / written)) > 1.0) {
+                            continue;   // far off: not this length
+                        }
+                        const double timing = (sung - written) / (METER_TIMING_SECS + METER_TIMING_SHARE * written);
+                        const int next = (place + n) % L;
+                        const double countCost = i < counted.size() && counted[i] && unitsPerBeat > 0 && n != unitsPerBeat
+                                                 ? METER_COUNT_COST : 0.0;
+                        const double total = here + tempoCost + timing * timing / 2.0
+                                             + placeCost(next, unitsPerBeat) + countCost;
+                        const int to = index(next, k2);
+                        if (total < cost[i + 1][to]) {
+                            cost[i + 1][to] = total;
+                            backPlace[i + 1][to] = place;
+                            backTempo[i + 1][to] = k;
+                            backUnits[i + 1][to] = n;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The cheapest end, back to the start
+    int bestState = -1;
+    for (int s = 0; s < L * K; ++s) {
+        if (cost[M - 1][s] < INF && (bestState < 0 || cost[M - 1][s] < cost[M - 1][bestState])) {
+            bestState = s;
+        }
+    }
+    if (bestState < 0) {
+        return quantizeFree(syllables, unitSecs, unitTicks);
+    }
+    std::vector<int> units(M, 0);   // units from each onset to the next
+    std::vector<double> unitAt(M, unitSecs);
+    int place = bestState / K;
+    int k = bestState % K;
+    for (size_t i = M - 1; i > 0; --i) {
+        const int s = index(place, k);
+        if (backPlace[i][s] < 0) {
+            return quantizeFree(syllables, unitSecs, unitTicks);
+        }
+        units[i - 1] = backUnits[i][s];
+        unitAt[i] = tempos[k];
+        const int p = backPlace[i][s];
+        k = backTempo[i][s];
+        place = p;
+    }
+    unitAt[0] = tempos[k];
+
+    // The notes: each to the next onset (a rest only after a long silence, if wanted)
+    std::vector<QuantizedNote> notes;
+    int tick = 0;
+    for (size_t i = 0; i < M; ++i) {
+        const Syllable& s = syllables[i];
+        int noteUnits;
+        if (i + 1 < M) {
+            const int n = units[i];
+            noteUnits = n;
+            const double silence = syllables[i + 1].onset - s.end;
+            const bool countedHere = i < counted.size() && counted[i];
+            const int restUnits = std::max(1, meter.restUnits);
+            if (silenceRests && !countedHere && !isRest(i) && !isRest(i + 1) && n > restUnits
+                && silence >= REST_UNITS * restUnits * unitAt[i]) {
+                // the rest in whole shortest rests, the note leaning to the longer value
+                const int rests = static_cast<int>(std::lround(silence / (restUnits * unitAt[i]) - 0.25));
+                noteUnits = std::max(1, n - std::max(1, rests) * restUnits);
+            }
+            notes.push_back({ tick, noteUnits * unitTicks, static_cast<int>(i) });
+            tick += n * unitTicks;
+        } else {
+            noteUnits = std::max(1, usualUnits((s.end - s.onset) / unitAt[i] + 0.25));
+            notes.push_back({ tick, noteUnits * unitTicks, static_cast<int>(i) });
+        }
+    }
+    return notes;
+}
+
+
+std::vector<bool> mu::notation::bona::countedSyllables(const std::vector<std::string>& names)
+{
+    std::vector<bool> counted(names.size(), false);
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (isHoldName(names[i])) {
+            counted[i] = true;
+            if (i > 0 && !isRestName(names[i - 1])) {
+                counted[i - 1] = true;   // the note held
+            }
+        }
+    }
+    return counted;
+}
+
 
 // Holds and solfège
 
@@ -1405,8 +1588,17 @@ SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syll
 
 namespace {
 constexpr double OVER_SEGMENT = 1.3;       // the finer segmentation for the alignment: this many syllables per name
-constexpr int MAX_GROUP = 4;               // a name takes at most this many pieces
-constexpr double PIECE_COST = 0.4;         // each piece more in a name
+constexpr int MAX_GROUP = 6;               // a name takes at most this many pieces
+constexpr double PIECE_COST = 0.4;         // each piece more in a name, after a gap
+constexpr double JOINED_PIECE_COST = 0.15; // … right after the one before (a long note cut at its vibrato)
+constexpr double JOINED_GAP_SECS = 0.03;
+constexpr double SILENT_PIECE_COST = 0.8;  // … after a silence (a breath is not inside a syllable)
+constexpr double SILENT_GAP_SECS = 0.1;
+constexpr double HOLD_COST = 0.5;          // a count: sung on any pitch (it often glides down)
+constexpr double VIBRATO_SEMIS = 0.6;      // pieces of a name this near its pitch are the same note
+constexpr double SHORT_NAME_SECS = 0.16;   // a sung name is hardly shorter
+constexpr double SHORT_NAME_COST = 15.0;   // per second shorter
+constexpr double DISCORD_SECS = 0.25;      // a piece of another pitch this long costs fully (a short scoop less)
 constexpr double EDGE_SKIP_COST = 1.2;     // a piece before the first name or after the last (a breath, a noise)
 constexpr double UNKNOWN_PITCH_COST = 1.0;
 constexpr double REST_COST = 0.6;
@@ -1425,6 +1617,29 @@ int mainPiece(const std::vector<Syllable>& pieces, size_t first, size_t count)
     }
     return best;
 }
+
+//! the pitch of a group of pieces: the median of its pieces, by their lengths (a long note cut at
+//! its vibrato); 0 if none has a pitch
+double groupPitch(const std::vector<Syllable>& pieces, size_t first, size_t count)
+{
+    std::vector<std::pair<double, double> > pitches;   // pitch, length
+    double total = 0.0;
+    for (size_t k = first; k < first + count; ++k) {
+        if (pieces[k].pitch > 0.f) {
+            pitches.push_back({ pieces[k].pitch, pieces[k].end - pieces[k].onset });
+            total += pieces[k].end - pieces[k].onset;
+        }
+    }
+    std::sort(pitches.begin(), pitches.end());
+    double sum = 0.0;
+    for (const auto& p : pitches) {
+        sum += p.second;
+        if (sum >= total / 2.0) {
+            return p.first;
+        }
+    }
+    return pitches.empty() ? 0.0 : pitches.back().first;
+}
 }
 
 std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllable>& pieces, const std::vector<std::string>& names,
@@ -1437,15 +1652,25 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
     }
 
     auto groupCost = [&](size_t first, size_t count, size_t name) {
-        const int main = mainPiece(pieces, first, count);
-        const double pitch = main >= 0 ? pieces[main].pitch : 0.0;
-        double cost = PIECE_COST * (count - 1);
-        for (size_t k = first; k < first + count; ++k) {
-            if (static_cast<int>(k) != main && pieces[k].pitch > 0.f && pitch > 0.0) {
-                cost += 0.5 * std::min(std::abs(wrap12(pieces[k].pitch - pitch)), 2.0);   // pieces of other pitches
+        const double pitch = groupPitch(pieces, first, count);
+        const std::string& n = names[name];
+        const bool hold = isHoldName(n);
+        double cost = 0.0;
+        for (size_t k = first + 1; k < first + count; ++k) {
+            const double gap = pieces[k].onset - pieces[k - 1].end;
+            cost += gap <= JOINED_GAP_SECS ? JOINED_PIECE_COST : (gap >= SILENT_GAP_SECS ? SILENT_PIECE_COST : PIECE_COST);
+        }
+        const double length = pieces[first + count - 1].end - pieces[first].onset;
+        if (length < SHORT_NAME_SECS) {
+            cost += SHORT_NAME_COST * (SHORT_NAME_SECS - length);   // names crowded in a short time
+        }
+        for (size_t k = first; k < first + count && !hold; ++k) {
+            if (pieces[k].pitch > 0.f && pitch > 0.0) {
+                // pieces of other pitches (not a held count: it may glide)
+                cost += 0.5 * std::clamp(std::abs(wrap12(pieces[k].pitch - pitch)) - VIBRATO_SEMIS, 0.0, 2.0)
+                        * std::min(1.0, (pieces[k].end - pieces[k].onset) / DISCORD_SECS);
             }
         }
-        const std::string& n = names[name];
         const int degree = syllableDegree(n);
         if (degree >= 0) {
             // the perde of the donanım, or another (an accidental: fa natural in Hicaz) at a small cost
@@ -1459,9 +1684,25 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
                 }
             }
             cost += best;
-        } else if (isHoldName(n)) {
-            const double before = first > 0 ? pieces[first - 1].pitch : 0.0;   // the note goes on: its pitch
-            cost += pitch > 0.0 && before > 0.0 ? std::min(std::abs(wrap12(pitch - before)), MAX_PITCH_COST) : UNKNOWN_PITCH_COST;
+        } else if (hold) {
+            // the note goes on: cheaper at the pitch of the note held, but a count often glides
+            int held = -1;
+            for (size_t b = name; b-- > 0 && held < 0;) {
+                held = isHoldName(names[b]) ? -1 : syllableDegree(names[b]);
+                if (held < 0 && !isHoldName(names[b])) {
+                    break;
+                }
+            }
+            double best = HOLD_COST;
+            if (held >= 0) {
+                const double expected = tuningSemis + (DEGREE_KOMAS[held] + keyKomas[held]) * SEMIS_PER_KOMA;
+                for (size_t k = first; k < first + count; ++k) {
+                    if (pieces[k].pitch > 0.f) {
+                        best = std::min(best, 0.25 * std::abs(wrap12(pieces[k].pitch - expected)));
+                    }
+                }
+            }
+            cost += best;
         } else if (isRestName(n)) {
             cost += REST_COST;
         } else {
@@ -1515,7 +1756,7 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
         s.end = pieces[i - 1].end;
         const int main = mainPiece(pieces, first, g);
         if (main >= 0) {
-            s.pitch = pieces[main].pitch;
+            s.pitch = static_cast<float>(groupPitch(pieces, first, g));
             s.pitchSpread = pieces[main].pitchSpread;
             s.vowel = pieces[main].vowel;
         }
