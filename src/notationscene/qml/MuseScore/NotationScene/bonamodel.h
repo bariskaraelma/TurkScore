@@ -18,6 +18,14 @@
  *
  * "Geri al" undoes what Bona wrote last (when it is still the last step of the undo stack).
  *
+ * Speech recognition (optional): with the separate "TurkScore Bona" package (whisper.cpp and its
+ * model in the bona folder next to the program) the names are heard by Whisper; the recording
+ * gives only the times of the syllables (as many as the names). The heard names are shown in a
+ * text box, where they can be corrected and written again ("Bu hecelerle yaz").
+ *
+ * "Ses dosyası yükle": a recording without a click (wav, mp3, flac, m4a). The tempo is found from
+ * the onsets (bona::estimateUnitSecs) and the notes are written from the selected measure on.
+ *
  * The last recording and its analysis are kept in the temp folder (makam-bona-son.wav/.txt).
  *
  * This program is free software: you can redistribute it and/or modify
@@ -34,16 +42,20 @@
  */
 #pragma once
 
+#include <memory>
+#include <string>
 #include <vector>
 
 #include <QElapsedTimer>
 #include <QObject>
+#include <QProcess>
 #include <QTimer>
 #include <qqmlintegration.h>
 
 #include "async/asyncable.h"
 #include "modularity/ioc.h"
 #include "actions/iactionsdispatcher.h"
+#include "iinteractive.h"
 #include "context/iglobalcontext.h"
 #include "playback/iplaybackcontroller.h"
 
@@ -68,16 +80,19 @@ class BonaModel : public QObject, public muse::Contextable, public muse::async::
     Q_PROPERTY(int tempo READ tempo WRITE setTempo NOTIFY tempoChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
     Q_PROPERTY(bool taught READ taught NOTIFY taughtChanged)
+    Q_PROPERTY(bool speechAvailable READ speechAvailable NOTIFY speechAvailableChanged)
+    Q_PROPERTY(QString namesText READ namesText WRITE setNamesText NOTIFY namesTextChanged)
 
     muse::ContextInject<context::IGlobalContext> globalContext = { this };
     muse::ContextInject<playback::IPlaybackController> playbackController = { this };
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
+    muse::ContextInject<muse::IInteractive> interactive = { this };
 
 public:
     explicit BonaModel(QObject* parent = nullptr);
     ~BonaModel() override;
 
-    QString state() const;   // "idle", "countin", "recording", "teaching"
+    QString state() const;   // "idle", "countin", "recording", "teaching", "transcribing"
     double level() const;
     QString micName() const;
     QString statusText() const;
@@ -89,18 +104,24 @@ public:
     int tempo() const;       // quarter notes per minute while recording
     bool canUndo() const;
     bool taught() const;
+    bool speechAvailable() const;   // the TurkScore Bona package is installed
+    QString namesText() const;      // the names heard (or corrected): "do re mi"
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void toggleRecording();
     Q_INVOKABLE void toggleTeaching();
     Q_INVOKABLE void reanalyze();
     Q_INVOKABLE void undo();
+    Q_INVOKABLE void loadFile();          // "Ses dosyası yükle"
+    Q_INVOKABLE void applyNames();        // write again with the names of the text box
+    Q_INVOKABLE void downloadSpeech();    // the download page of the TurkScore Bona package
     Q_INVOKABLE void close();   // the window closes: stop a recording, release the microphone
 
 public slots:
     void setGrid(int grid);
     void setLatencyMs(int ms);
     void setTempo(int tempo);
+    void setNamesText(const QString& text);
 
 signals:
     void stateChanged();
@@ -114,6 +135,8 @@ signals:
     void tempoChanged();
     void canUndoChanged();
     void taughtChanged();
+    void speechAvailableChanged();
+    void namesTextChanged();
 
 private:
     void start();
@@ -125,6 +148,9 @@ private:
     void updateCanUndo();
     void onTimer();
     void onPlaybackPosition(double pos, int tick);
+    bool selectPassage(QString& error);   // the measure and the staff of the selection
+    void transcribeOrAnalyze();
+    void onTranscribed(bool ok);
 
     void setState(const QString& state);
     void setStatusText(const QString& text);
@@ -143,6 +169,12 @@ private:
     int m_tempo = 75;
     bool m_canUndo = false;
     bona::SyllableModel m_syllables;   // taught by the user
+    bool m_speechAvailable = false;
+    QString m_speechProgram;           // whisper-cli of the TurkScore Bona package
+    QString m_speechModel;
+    std::unique_ptr<QProcess> m_speechProcess;
+    std::vector<std::string> m_names;  // heard by the speech recognition (or corrected); empty: by sound colour
+    QString m_namesText;
     double m_level = 0.0;
 
     // the passage being recorded
@@ -164,6 +196,8 @@ private:
 
     // the recording and its time
     std::vector<float> m_samples;
+    bool m_fromFile = false;             // a sound file: no click, no playback time
+    QString m_fileName;
     double m_recordingStartSecs = 0.0;   // microphone time of the first sample
     double m_firstPosition = -1.0;       // playback position when it started (count-in: no move)
     std::vector<double> m_offsets;       // microphone time - playback time

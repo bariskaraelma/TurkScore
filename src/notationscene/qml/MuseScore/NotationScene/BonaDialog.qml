@@ -4,7 +4,9 @@
  * Makam: "Bona" window, note entry by voice. Select a measure, press Kaydet, sing the syllables
  * with the metronome after the count-in, press Dur: the notes are written from that measure on.
  * The syllables are taught once (Heceleri öğret); without them every note is La. "Geri al" undoes
- * what Bona wrote last.
+ * what Bona wrote last. With the TurkScore Bona package the names are heard by speech
+ * recognition and shown in a text box, to be corrected and written again. "Ses dosyası yükle"
+ * writes a recording without a click.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -51,6 +53,8 @@ StyledDialogView {
 
     readonly property bool busy: bonaModel.state !== "idle"
     readonly property bool teaching: bonaModel.state === "teaching"
+    readonly property bool transcribing: bonaModel.state === "transcribing"
+    readonly property bool recording: root.busy && !root.teaching && !root.transcribing
 
     ColumnLayout {
         id: content
@@ -163,12 +167,23 @@ StyledDialogView {
                 Layout.preferredWidth: 140
                 Layout.preferredHeight: 48
                 accentButton: true
-                enabled: !root.teaching
-                icon: root.busy && !root.teaching ? IconCode.STOP : IconCode.MICROPHONE
-                text: root.busy && !root.teaching ? "Dur" : "Kaydet"
+                enabled: !root.teaching && !root.transcribing
+                icon: root.recording ? IconCode.STOP : IconCode.MICROPHONE
+                text: root.recording ? "Dur" : "Kaydet"
                 orientation: Qt.Horizontal
                 onClicked: {
                     bonaModel.toggleRecording()
+                }
+            }
+
+            FlatButton {
+                Layout.preferredHeight: 48
+                enabled: !root.busy
+                icon: IconCode.OPEN_FILE
+                text: "Ses dosyası yükle"
+                orientation: Qt.Horizontal
+                onClicked: {
+                    bonaModel.loadFile()
                 }
             }
 
@@ -208,10 +223,75 @@ StyledDialogView {
             wrapMode: Text.WordWrap
         }
 
+        // The names heard by the speech recognition, to be corrected
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            visible: bonaModel.speechAvailable || bonaModel.namesText !== ""
+
+            StyledTextLabel {
+                Layout.fillWidth: true
+                text: "Duyulan heceler (yanlışı düzeltebilirsiniz):"
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                TextInputField {
+                    id: namesField
+                    Layout.fillWidth: true
+                    enabled: !root.busy
+                    currentText: bonaModel.namesText
+                    hint: "do re mi fa sol la si"
+                    onTextEdited: function(newTextValue) {
+                        bonaModel.namesText = newTextValue
+                    }
+                    onAccepted: {
+                        bonaModel.applyNames()
+                    }
+                }
+
+                FlatButton {
+                    text: "Bu hecelerle yaz"
+                    enabled: bonaModel.canReanalyze && bonaModel.namesText !== ""
+                    onClicked: {
+                        bonaModel.applyNames()
+                    }
+                }
+            }
+        }
+
+        // Without the speech recognition package
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: !bonaModel.speechAvailable
+
+            StyledTextLabel {
+                Layout.fillWidth: true
+                text: "Konuşma tanıma paketi (TurkScore Bona, yaklaşık 480 MB) kurulu değil. Kurulursa heceler çok daha "
+                      + "doğru duyulur. Zip'i TurkScore zip'ini çıkardığınız yere çıkarıp TurkScore'u yeniden başlatın."
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.WordWrap
+                opacity: 0.7
+            }
+
+            FlatButton {
+                text: "İndir"
+                onClicked: {
+                    bonaModel.downloadSpeech()
+                }
+            }
+        }
+
         StyledTextLabel {
             Layout.fillWidth: true
-            text: (bonaModel.taught
-                   ? "Heceler öğretildi: do re mi fa sol la si tanınıp perdesiyle yazılır."
+            text: (bonaModel.speechAvailable
+                   ? "Heceler konuşma tanımayla duyulur, perdesiyle yazılır."
+                   : bonaModel.taught
+                   ? "Heceler öğretildi: do re mi fa sol la si sesin renginden tanınıp perdesiyle yazılır."
                    : "Heceler henüz öğretilmedi: yalnız ritim yazılır, notalar La olur.")
                   + " Kulaklık takarsanız metronom kayda girmez."
             horizontalAlignment: Text.AlignLeft

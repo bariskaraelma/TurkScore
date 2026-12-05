@@ -20,10 +20,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QThread>
+#include <QUrl>
 
 #include "settings.h"
 #include "types/translatablestring.h"
@@ -46,6 +50,13 @@ const muse::Settings::Key BONA_GRID_KEY("makam", "makam/bonaGrid");
 const muse::Settings::Key BONA_LATENCY_KEY("makam", "makam/bonaLatencyMs");
 const muse::Settings::Key BONA_TEMPO_KEY("makam", "makam/bonaTempo");
 const muse::Settings::Key BONA_SYLLABLES_KEY("makam", "makam/bonaSyllables");
+
+// The TurkScore Bona package (speech recognition): whisper.cpp and a model in the bona folder
+// next to the program
+constexpr const char* SPEECH_DOWNLOAD_PAGE = "https://github.com/bariskaraelma/TurkScore/releases";
+constexpr const char* SPEECH_PROMPT = "do re mi fa sol la si";
+constexpr int SPEECH_TIMEOUT_MS = 10 * 60 * 1000;
+constexpr double FILE_MIN_SPACING_SECS = 0.12;
 
 constexpr int MIN_TEMPO = 30;
 constexpr int MAX_TEMPO = 200;
@@ -112,6 +123,15 @@ QString tempPath(const QString& name)
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(name);
 }
+
+QString speechDir()
+{
+#ifdef Q_OS_MAC
+    return QDir(QCoreApplication::applicationDirPath()).filePath("../Resources/bona");
+#else
+    return QDir(QCoreApplication::applicationDirPath()).filePath("bona");
+#endif
+}
 }
 
 BonaModel::BonaModel(QObject* parent)
@@ -129,6 +149,15 @@ BonaModel::~BonaModel()
 void BonaModel::close()
 {
     m_timer.stop();
+    if (m_speechProcess) {
+        m_speechProcess->disconnect(this);
+        m_speechProcess->kill();
+        m_speechProcess->waitForFinished(2000);
+        m_speechProcess.reset();
+    }
+    if (m_state == "transcribing") {
+        setState("idle");
+    }
     if (m_state == "teaching") {
         m_mic.endRecording();
         setState("idle");
@@ -158,20 +187,46 @@ void BonaModel::load()
     if (!syllables.isNull() && !bona::parseModel(syllables.toString(), m_syllables)) {
         m_syllables = bona::SyllableModel();
     }
+
+    // The speech recognition package
+    const QDir dir(speechDir());
+#ifdef Q_OS_WIN
+    const QString program = dir.filePath("whisper-cli.exe");
+#else
+    const QString program = dir.filePath("whisper-cli");
+#endif
+    QString model;
+    for (const char* name : { "ggml-small.bin", "ggml-base.bin", "ggml-medium.bin" }) {
+        if (dir.exists(name)) {
+            model = dir.filePath(name);
+            break;
+        }
+    }
+    if (model.isEmpty()) {
+        const QStringList others = dir.entryList({ "ggml-*.bin" }, QDir::Files, QDir::Name);
+        if (!others.isEmpty()) {
+            model = dir.filePath(others.first());
+        }
+    }
+    m_speechAvailable = QFileInfo::exists(program) && !model.isEmpty();
+    m_speechProgram = program;
+    m_speechModel = model;
+
     emit gridChanged();
     emit latencyMsChanged();
     emit tempoChanged();
     emit taughtChanged();
+    emit speechAvailableChanged();
 
     std::string error;
     if (m_mic.open(error)) {
         emit micNameChanged();
-        setStatusText(m_syllables.empty()
+        setStatusText(m_syllables.empty() && !m_speechAvailable
                       ? QString("Önce Heceleri öğret'e basıp heceleri bir kez söyleyin; öğretmeden yalnız ritim yazılır (notalar La).")
                       : QString("Yazmaya başlanacak ölçüyü seçin, sonra Kaydet'e basın. "
-                                "Bir ölçü sayılır, sonra metronomla birlikte okuyun."));
+                                "Bir ölçü sayılır, sonra metronomla birlikte okuyun. Ya da bir ses dosyası yükleyin."));
     } else {
-        setStatusText(QString::fromStdString(error));
+        setStatusText(QString::fromStdString(error) + " Ses dosyası yükleyebilirsiniz.");
     }
 
     playbackController()->currentPlaybackPositionChanged().onReceive(this, [this](muse::audio::secs_t pos, muse::midi::tick_t tick) {
@@ -229,7 +284,25 @@ int BonaModel::latencyMs() const
 
 bool BonaModel::canReanalyze() const
 {
-    return m_state == "idle" && !m_samples.empty() && !m_offsets.empty();
+    return m_state == "idle" && !m_samples.empty() && (m_fromFile || !m_offsets.empty());
+}
+
+bool BonaModel::speechAvailable() const
+{
+    return m_speechAvailable;
+}
+
+QString BonaModel::namesText() const
+{
+    return m_namesText;
+}
+
+void BonaModel::setNamesText(const QString& text)
+{
+    if (m_namesText != text) {
+        m_namesText = text;
+        emit namesTextChanged();
+    }
 }
 
 int BonaModel::tempo() const
@@ -283,8 +356,179 @@ void BonaModel::toggleRecording()
 {
     if (m_state == "idle") {
         start();
-    } else if (m_state != "teaching") {
+    } else if (m_state == "countin" || m_state == "recording") {
         finish();
+    }
+}
+
+void BonaModel::applyNames()
+{
+    if (!canReanalyze()) {
+        return;
+    }
+    m_names = bona::namesFromText(m_namesText.toStdString());
+    if (m_names.empty()) {
+        setStatusText("Kutuda hece adı yok (do re mi fa sol la si). Adları boşlukla ayırarak yazın.");
+        return;
+    }
+    setNamesText(QString::fromStdString(bona::namesToText(m_names)));
+    undoLastWrite();   // in its place, not on top of it
+    analyzeAndWrite();
+}
+
+void BonaModel::downloadSpeech()
+{
+    interactive()->openUrl(QUrl(QString::fromUtf8(SPEECH_DOWNLOAD_PAGE)));
+}
+
+bool BonaModel::selectPassage(QString& error)
+{
+    using namespace mu::engraving;
+
+    INotationPtr notation = globalContext()->currentNotation();
+    Score* score = notation ? notation->elements()->msScore() : nullptr;
+    if (!score) {
+        error = "Açık bir eser yok.";
+        return false;
+    }
+
+    const Selection& selection = score->selection();
+    Fraction tick;
+    staff_idx_t staffIdx = 0;
+    if (selection.isRange()) {
+        tick = selection.tickStart();
+        staffIdx = selection.staffStart();
+    } else if (EngravingItem* item = selection.element()) {
+        tick = item->tick();
+        staffIdx = item->staffIdx();
+    } else {
+        error = "Önce yazmaya başlanacak ölçüyü seçin (ölçünün boş bir yerine tıklayın).";
+        return false;
+    }
+    Measure* measure = score->tick2measure(tick);
+    Staff* staff = score->staff(staffIdx);
+    if (!measure || !staff) {
+        error = "Seçimin ölçüsü bulunamadı.";
+        return false;
+    }
+    if (staff->isDrumStaff(measure->tick())) {
+        error = "Usul dizeğine nota yazılmaz. Çalgı dizeğinde bir ölçü seçin.";
+        return false;
+    }
+
+    m_startTick = measure->tick().ticks();
+    m_staffIdx = staffIdx;
+    m_writtenEndTick = m_startTick;
+    m_hasWritten = false;
+    updateCanUndo();
+    return true;
+}
+
+void BonaModel::loadFile()
+{
+    if (m_state != "idle") {
+        return;
+    }
+    QString error;
+    if (!selectPassage(error)) {
+        setStatusText(error);
+        return;
+    }
+
+    const std::vector<std::string> filter = {
+        "Ses dosyaları (*.wav *.mp3 *.flac *.m4a *.aac *.mp4 *.wma)",
+        "Bütün dosyalar (*)",
+    };
+    const muse::io::path_t path = interactive()->selectOpeningFileSync("Bona: ses dosyası yükle", "", filter);
+    if (path.empty()) {
+        return;
+    }
+
+    std::vector<float> samples;
+    std::string message;
+    if (!bona::decodeAudioFile(path.toStdString(), bona::MicRecorder::SAMPLE_RATE, samples, message)) {
+        setStatusText(QString::fromStdString(message));
+        return;
+    }
+
+    m_samples = std::move(samples);
+    m_offsets.clear();
+    m_fromFile = true;
+    m_fileName = QFileInfo(path.toQString()).fileName();
+    m_names.clear();
+    setNamesText(QString());
+    m_resultText.clear();
+    emit resultTextChanged();
+    transcribeOrAnalyze();
+}
+
+void BonaModel::transcribeOrAnalyze()
+{
+    if (!m_speechAvailable) {
+        analyzeAndWrite();
+        return;
+    }
+
+    const QString wav = tempPath("makam-bona-konusma.wav");
+    const QString textBase = tempPath("makam-bona-konusma");
+    QFile::remove(textBase + ".txt");
+    if (!bona::writeWav(wav.toStdString(), m_samples, bona::MicRecorder::SAMPLE_RATE)) {
+        analyzeAndWrite();
+        return;
+    }
+
+    m_speechProcess = std::make_unique<QProcess>();
+    m_speechProcess->setWorkingDirectory(speechDir());
+    const int threads = std::clamp(QThread::idealThreadCount(), 1, 8);
+    const QStringList args = {
+        "-m", m_speechModel, "-l", "tr", "-f", wav,
+        "--prompt", QString::fromUtf8(SPEECH_PROMPT),
+        "-t", QString::number(threads),
+        "-nt", "-np", "-otxt", "-of", textBase,
+    };
+    connect(m_speechProcess.get(), &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
+        onTranscribed(status == QProcess::NormalExit && exitCode == 0);
+    });
+    connect(m_speechProcess.get(), &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            onTranscribed(false);
+        }
+    });
+    QTimer::singleShot(SPEECH_TIMEOUT_MS, m_speechProcess.get(), [this]() {
+        if (m_speechProcess) {
+            m_speechProcess->kill();
+        }
+    });
+
+    setState("transcribing");
+    setCountText("");
+    setStatusText("Heceler dinleniyor (konuşma tanıma)… Kaydın uzunluğuna göre birkaç saniye ya da birkaç dakika sürer.");
+    m_speechProcess->start(m_speechProgram, args);
+}
+
+void BonaModel::onTranscribed(bool ok)
+{
+    if (m_state != "transcribing") {
+        return;
+    }
+    if (m_speechProcess) {
+        m_speechProcess->disconnect(this);
+        m_speechProcess.release()->deleteLater();
+    }
+    setState("idle");
+
+    QString text;
+    QFile file(tempPath("makam-bona-konusma.txt"));
+    if (ok && file.open(QIODevice::ReadOnly)) {
+        text = QString::fromUtf8(file.readAll());
+    }
+    m_names = bona::namesFromText(text.toStdString());
+    setNamesText(QString::fromStdString(bona::namesToText(m_names)));
+    analyzeAndWrite();
+    if (!ok) {
+        setStatusText(m_statusText + " (Konuşma tanıma çalışmadı; heceler sesin renginden tanındı.)");
+    } else if (m_names.empty()) {
+        setStatusText(m_statusText + " (Konuşma tanıma hece adı duymadı; heceler sesin renginden tanındı.)");
     }
 }
 
@@ -402,36 +646,13 @@ void BonaModel::start()
         return;
     }
 
-    // The measure and the staff of the selection
-    const Selection& selection = score->selection();
-    Fraction tick;
-    staff_idx_t staffIdx = 0;
-    if (selection.isRange()) {
-        tick = selection.tickStart();
-        staffIdx = selection.staffStart();
-    } else if (EngravingItem* item = selection.element()) {
-        tick = item->tick();
-        staffIdx = item->staffIdx();
-    } else {
-        setStatusText("Önce yazmaya başlanacak ölçüyü seçin (ölçünün boş bir yerine tıklayın).");
+    QString error;
+    if (!selectPassage(error)) {
+        setStatusText(error);
         return;
     }
-    Measure* measure = score->tick2measure(tick);
-    Staff* staff = score->staff(staffIdx);
-    if (!measure || !staff) {
-        setStatusText("Seçimin ölçüsü bulunamadı.");
-        return;
-    }
-    if (staff->isDrumStaff(measure->tick())) {
-        setStatusText("Usul dizeğine nota yazılmaz. Çalgı dizeğinde bir ölçü seçin.");
-        return;
-    }
-
-    m_startTick = measure->tick().ticks();
-    m_staffIdx = staffIdx;
-    m_writtenEndTick = m_startTick;
-    m_hasWritten = false;
-    updateCanUndo();
+    Measure* measure = score->tick2measure(Fraction::fromTicks(m_startTick));
+    const staff_idx_t staffIdx = m_staffIdx;
 
     // The Bona tempo: the playback speed for the recording (the tempo of the score stays)
     if (playbackController()->isPlaying()) {
@@ -540,7 +761,11 @@ void BonaModel::finish()
     }
 
     m_writtenEndTick = m_startTick;
-    analyzeAndWrite();
+    m_fromFile = false;
+    m_fileName.clear();
+    m_names.clear();
+    setNamesText(QString());
+    transcribeOrAnalyze();
 }
 
 void BonaModel::stopPlaybackAndRestore()
@@ -574,57 +799,87 @@ void BonaModel::analyzeAndWrite()
         return;
     }
 
-    // Microphone time -> playback time: the median of the offsets
-    std::vector<double> offsets = m_offsets;
-    std::nth_element(offsets.begin(), offsets.begin() + offsets.size() / 2, offsets.end());
-    const double offset = offsets[offsets.size() / 2];
-    const double latency = m_latencyMs / 1000.0;
-
-    // Two syllables of one breath are at least 60% of a grid unit apart
-    const double gridSecs = m_quarterSecs * 4.0 / m_grid;
-    const double minSpacing = std::clamp(0.6 * gridSecs, 0.10, 0.25);
+    // The names heard by the speech recognition give the number of syllables
+    const bool heard = !m_names.empty();
+    const int wanted = heard ? static_cast<int>(m_names.size()) : 0;
 
     bona::AnalysisInfo info;
-    const std::vector<bona::Syllable> syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing);
-
-    // The recording was played at the Bona speed; the time map of the score now has the speed
-    // set afterwards
-    INotationPlaybackPtr playback = master->playback();
-    const double currentSpeed = playbackController()->tempoMultiplier();
-    const double speedScale = currentSpeed > 0.0 ? m_recordSpeed / currentSpeed : 1.0;
-
-    // Before the start of the score (a syllable sung a little early on the first beat of the
-    // first measure) the time goes on at the tempo of the start
-    const double ticksPerSec = (static_cast<double>(playback->secToTick(0.5)) - playback->secToTick(0.0)) / 0.5;
-
+    std::vector<bona::Syllable> syllables;
     std::vector<bona::TimedSpan> spans;
-    auto toTicks = [&](double micSecs) {
-        const double playSecs = (micSecs - offset - latency) * speedScale;
-        const double tick = playSecs >= 0.0
-                            ? static_cast<double>(playback->secToTick(playSecs))
-                            : static_cast<double>(playback->secToTick(0.0)) + playSecs * ticksPerSec;
-        return tick - m_startTick;
-    };
-    for (const bona::Syllable& s : syllables) {
-        spans.push_back({ toTicks(m_recordingStartSecs + s.onset), toTicks(m_recordingStartSecs + s.end) });
-    }
-
-    // The singer's steady lateness or earliness against the click is taken off
-    const int gridTicks = Constants::DIVISION * 4 / m_grid;
+    std::vector<bona::QuantizedNote> notes;
+    int gridTicks = 0;
+    double minSpacing = FILE_MIN_SPACING_SECS;
+    double offset = 0.0;
+    double currentSpeed = 1.0;
+    double shift = 0.0;
     double agreement = 0.0;
-    const double shift = bona::alignmentOffset(spans, gridTicks, &agreement);
-    for (bona::TimedSpan& span : spans) {
-        span.onset -= shift;
-        span.end -= shift;
+    int shiftMs = 0;
+    double unitSecs = 0.0;
+    int unitValue = 0;
+
+    if (m_fromFile) {
+        // No click: the unit (the smallest note) from the onsets, following the singer
+        syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, wanted);
+        if (heard) {
+            bona::fitSyllables(syllables, m_names.size());
+        }
+        unitSecs = bona::estimateUnitSecs(syllables);
+        unitValue = bona::unitNoteValue(unitSecs);
+        gridTicks = Constants::DIVISION * 4 / unitValue;
+        notes = bona::quantizeFree(syllables, unitSecs, gridTicks);
+    } else {
+        // Microphone time -> playback time: the median of the offsets
+        std::vector<double> offsets = m_offsets;
+        std::nth_element(offsets.begin(), offsets.begin() + offsets.size() / 2, offsets.end());
+        offset = offsets[offsets.size() / 2];
+        const double latency = m_latencyMs / 1000.0;
+
+        // Two syllables of one breath are at least 60% of a grid unit apart
+        const double gridSecs = m_quarterSecs * 4.0 / m_grid;
+        minSpacing = std::clamp(0.6 * gridSecs, 0.10, 0.25);
+
+        syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, wanted);
+        if (heard) {
+            bona::fitSyllables(syllables, m_names.size());
+        }
+
+        // The recording was played at the Bona speed; the time map of the score now has the speed
+        // set afterwards
+        INotationPlaybackPtr playback = master->playback();
+        currentSpeed = playbackController()->tempoMultiplier();
+        const double speedScale = currentSpeed > 0.0 ? m_recordSpeed / currentSpeed : 1.0;
+
+        // Before the start of the score (a syllable sung a little early on the first beat of the
+        // first measure) the time goes on at the tempo of the start
+        const double ticksPerSec = (static_cast<double>(playback->secToTick(0.5)) - playback->secToTick(0.0)) / 0.5;
+
+        auto toTicks = [&](double micSecs) {
+            const double playSecs = (micSecs - offset - latency) * speedScale;
+            const double tick = playSecs >= 0.0
+                                ? static_cast<double>(playback->secToTick(playSecs))
+                                : static_cast<double>(playback->secToTick(0.0)) + playSecs * ticksPerSec;
+            return tick - m_startTick;
+        };
+        for (const bona::Syllable& s : syllables) {
+            spans.push_back({ toTicks(m_recordingStartSecs + s.onset), toTicks(m_recordingStartSecs + s.end) });
+        }
+
+        // The singer's steady lateness or earliness against the click is taken off
+        gridTicks = Constants::DIVISION * 4 / m_grid;
+        shift = bona::alignmentOffset(spans, gridTicks, &agreement);
+        for (bona::TimedSpan& span : spans) {
+            span.onset -= shift;
+            span.end -= shift;
+        }
+        shiftMs = static_cast<int>(std::lround(shift / gridTicks * gridSecs * 1000.0));
+
+        notes = bona::quantize(spans, gridTicks);
     }
-    const int shiftMs = static_cast<int>(std::lround(shift / gridTicks * gridSecs * 1000.0));
 
-    const std::vector<bona::QuantizedNote> notes = bona::quantize(spans, gridTicks);
-
-    // The names of the syllables
+    // The names of the syllables: heard, or by sound colour
     std::vector<std::string> names;
-    for (const bona::Syllable& s : syllables) {
-        names.push_back(bona::recognize(s, m_syllables));
+    for (size_t i = 0; i < syllables.size(); ++i) {
+        names.push_back(heard && i < m_names.size() ? m_names[i] : bona::recognize(syllables[i], m_syllables));
     }
 
     // The analysis, for checking afterwards
@@ -633,19 +888,26 @@ void BonaModel::analyzeAndWrite()
         QFile file(tempPath("makam-bona-son.txt"));
         if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
             QTextStream out(&file);
-            out << "mikrofon: " << micName() << "\n";
             out << "ses (dB): sessizlik " << info.noiseDb << ", en yüksek " << info.peakDb << ", eşik " << info.thresholdDb << "\n";
-            out << "kayit basi (mikrofon sn): " << m_recordingStartSecs << ", fark (medyan): " << offset
-                << ", fark sayisi: " << m_offsets.size() << ", gecikme ms: " << m_latencyMs << "\n";
-            out << "hiz: kayit " << m_recordSpeed << ", simdi " << currentSpeed << ", dortluk sn: " << m_quarterSecs
-                << ", en az hece araligi sn: " << minSpacing << "\n";
-            out << "baslangic tick: " << m_startTick << ", birim: " << m_grid << "'lik (" << gridTicks << " tick)\n";
-            out << "klik kaymasi: " << shift << " tick (" << shiftMs << " ms), uyum " << agreement << "\n";
+            out << "duyulan adlar (" << m_names.size() << "): " << m_namesText << "\n";
+            if (m_fromFile) {
+                out << "dosya: " << m_fileName << ", birim sn: " << unitSecs << " (" << unitValue << "'lik)\n";
+            } else {
+                out << "mikrofon: " << micName() << "\n";
+                out << "kayit basi (mikrofon sn): " << m_recordingStartSecs << ", fark (medyan): " << offset
+                    << ", fark sayisi: " << m_offsets.size() << ", gecikme ms: " << m_latencyMs << "\n";
+                out << "hiz: kayit " << m_recordSpeed << ", simdi " << currentSpeed << ", dortluk sn: " << m_quarterSecs << "\n";
+                out << "klik kaymasi: " << shift << " tick (" << shiftMs << " ms), uyum " << agreement << "\n";
+            }
+            out << "en az hece araligi sn: " << minSpacing << ", baslangic tick: " << m_startTick << ", birim: " << gridTicks << " tick\n";
             out << "ogretilmis hece: " << m_syllables.templates.size() << ", s/f esigi " << m_syllables.fricationThreshold << "\n";
-            out << "heceler (kayit sn -> tick, hisirti, ad):\n";
+            out << "heceler (kayit sn, hisirti, ad):\n";
             for (size_t i = 0; i < syllables.size(); ++i) {
-                out << "  " << syllables[i].onset << " - " << syllables[i].end << "  ->  " << spans[i].onset << " - " << spans[i].end
-                    << "  (" << syllables[i].peakDb << " dB)  hisirti " << syllables[i].fricationFrames
+                out << "  " << syllables[i].onset << " - " << syllables[i].end;
+                if (i < spans.size()) {
+                    out << "  ->  " << spans[i].onset << " - " << spans[i].end;
+                }
+                out << "  (" << syllables[i].peakDb << " dB)  hisirti " << syllables[i].fricationFrames
                     << "  " << QString::fromStdString(names[i]) << "\n";
             }
             out << "notalar (tick, sure, hece):\n";
@@ -656,9 +918,11 @@ void BonaModel::analyzeAndWrite()
     }
 
     if (notes.empty()) {
-        setStatusText(syllables.empty()
-                      ? "Ses bulunamadı. Mikrofonun seviyesi oynuyor mu? Biraz daha yüksek sesle okuyun."
-                      : "Heceler ölçünün başından önce kaldı; yazılacak nota yok. Sayımdan sonra okuyun.");
+        setStatusText(m_fromFile
+                      ? QString("Dosyada okunan hece bulunamadı.")
+                      : syllables.empty()
+                      ? QString("Ses bulunamadı. Mikrofonun seviyesi oynuyor mu? Biraz daha yüksek sesle okuyun.")
+                      : QString("Heceler ölçünün başından önce kaldı; yazılacak nota yok. Sayımdan sonra okuyun."));
         m_resultText.clear();
         emit resultTextChanged();
         return;
@@ -732,16 +996,19 @@ void BonaModel::analyzeAndWrite()
     emit resultTextChanged();
 
     QString shiftText;
-    if (shiftMs >= 10) {
+    if (m_fromFile) {
+        const double quarterBpm = unitSecs > 0.0 ? 60.0 / (unitSecs * unitValue / 4.0) : 0.0;
+        shiftText = QString(" Kaydın temposu ♩≈%1 bulundu (en kısa nota %2'lik).").arg(std::lround(quarterBpm)).arg(unitValue);
+    } else if (shiftMs >= 10) {
         shiftText = QString(" Klikten ortalama %1 ms geç okudunuz; düzeltildi.").arg(shiftMs);
     } else if (shiftMs <= -10) {
         shiftText = QString(" Klikten ortalama %1 ms erken okudunuz; düzeltildi.").arg(-shiftMs);
     }
-    const QString pitchText = m_syllables.empty()
-                              ? QString(" Heceler öğretilmediği için notalar La yazıldı.")
-                              : QString();
+    const QString pitchText = heard
+                              ? QString(" Yanlış duyulan heceyi kutuda düzeltip Bu hecelerle yaz'a basabilirsiniz.")
+                              : (m_syllables.empty() ? QString(" Heceler öğretilmediği için notalar La yazıldı.") : QString());
     const Measure* lastMeasure = score->tick2measure(end - Fraction::fromTicks(1));
-    setStatusText(QString("%1.–%2. ölçü yazıldı.%3%4 Yanlışsa Geri al'a basıp yeniden kaydedin.")
+    setStatusText(QString("%1.–%2. ölçü yazıldı.%3%4 Yanlışsa Geri al'a basın.")
                   .arg(score->tick2measure(start)->no() + 1)
                   .arg(lastMeasure ? lastMeasure->no() + 1 : score->tick2measure(start)->no() + 1)
                   .arg(shiftText, pitchText));

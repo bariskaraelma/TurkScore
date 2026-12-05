@@ -322,6 +322,10 @@ target_include_directories(notationscene_qml PRIVATE ${CMAKE_SOURCE_DIR}/thirdpa
 target_link_libraries(notationscene_qml PRIVATE
     muse::uicomponents_qml
 )
+if (OS_IS_WIN)
+    # Makam: Bona reads m4a sound files through Media Foundation
+    target_link_libraries(notationscene_qml PRIVATE mfplat mfreadwrite mfuuid ole32)
+endif()
 
 if(MUE_BUILD_NOTATIONSCENE_TESTS)
     add_subdirectory(tests)

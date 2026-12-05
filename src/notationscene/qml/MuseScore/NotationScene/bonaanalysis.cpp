@@ -18,12 +18,14 @@
 #include "bonaanalysis.h"
 
 #include <algorithm>
+#include <cctype>
 #include <climits>
 #include <cmath>
 #include <complex>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 using namespace mu::notation::bona;
 
@@ -37,16 +39,19 @@ constexpr double MAX_F0 = 800.0;
 constexpr float VOICED_CORRELATION = 0.5f;    // periodicity of a voiced frame
 constexpr int BRIDGE_FRAMES = 5;              // a gap of up to 50 ms does not split a syllable (s, f are longer)
 constexpr int MIN_SYLLABLE_FRAMES = 6;        // a syllable is at least 60 ms long
+constexpr float TAIL_BELOW_PEAK_DB = 14.f;    // a piece this much below the loudest syllables is a tail
 
 // Syllables inside a run of voice (legato: do-re-mi): a dip of the loudness at the consonant
-constexpr float DIP_DB = 6.f;                 // a deep dip is a consonant by itself
+constexpr float DIP_DB = 5.f;                 // a deep dip is a consonant by itself (l: 5.9 dB)
 constexpr float SOFT_DIP_DB = 1.5f;           // a shallow one (d, r, m) with a change of colour
+constexpr float WEAK_DIP_DB = 0.8f;           // the weakest dip taken to reach the number of names heard
 constexpr float NOVELTY = 20.f;               // MFCC distance of the 40 ms before and after
 constexpr int NOVELTY_FRAMES = 4;
 constexpr int NOVELTY_REACH_FRAMES = 5;       // the change of colour is this near the dip
 constexpr int DIP_REACH_FRAMES = 15;          // the loudness on both sides, within 150 ms
 constexpr int DIP_EDGE_FRAMES = 5;
 constexpr int DIP_LOWEST_FRAMES = 12;         // a dip is the lowest point within 120 ms (one consonant, one dip)
+constexpr double LEGATO_ONSET_SECS = 0.04;    // the vowel (the beat) is heard this long after the dip of its consonant
 
 // MFCC
 constexpr double MFCC_WINDOW_SECS = 0.025;
@@ -248,7 +253,7 @@ float distance(const std::vector<float>& a, const std::vector<float>& b)
 }
 
 std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info,
-                                                        double minSpacingSecs)
+                                                        double minSpacingSecs, int wantedCount)
 {
     std::vector<Syllable> result;
 
@@ -364,26 +369,38 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
     };
     const int minSpacing = std::max(MIN_SYLLABLE_FRAMES, static_cast<int>(std::lround(minSpacingSecs / FRAME_HOP_SECS)));
 
-    // Runs of sound, each split at its consonants (legato syllables)
+    // Runs of sound, and in each the dips of the loudness that may be consonants (legato syllables)
+    struct Dip {
+        int frame = 0;
+        float score = 0.f;     // the depth, more with a change of colour
+        bool strong = false;   // deep enough (or with a change of colour) to be a consonant by itself
+    };
+    struct Run {
+        int start = 0;
+        int end = 0;              // one past the last sound frame
+        std::vector<Dip> dips;    // the candidates, the strongest first
+        std::vector<int> onsets;  // the start and the dips taken, in order
+    };
+    std::vector<Run> runs;
     for (int f = 0; f < frameCount;) {
         if (!sound[f]) {
             ++f;
             continue;
         }
-        const int start = f;
+        Run run;
+        run.start = f;
         while (f < frameCount && sound[f]) {
             ++f;
         }
-        const int end = f;   // one past the last sound frame
-        if (end - start < MIN_SYLLABLE_FRAMES) {
+        run.end = f;
+        if (run.end - run.start < MIN_SYLLABLE_FRAMES) {
             continue;
         }
-
-        struct Dip {
-            int frame = 0;
-            float depth = 0.f;
-        };
-        std::vector<Dip> dips;
+#ifdef BONA_DEBUG
+        std::printf("  run %.2f - %.2f\n", frameTime(run.start), frameTime(run.end - 1));
+#endif
+        const int start = run.start;
+        const int end = run.end;
         for (int i = start + DIP_EDGE_FRAMES; i < end - DIP_EDGE_FRAMES; ++i) {
             bool lowest = true;
             for (int j = std::max(start, i - DIP_LOWEST_FRAMES); j <= std::min(end - 1, i + DIP_LOWEST_FRAMES); ++j) {
@@ -405,57 +422,128 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
             for (int j = std::max(0, i - NOVELTY_REACH_FRAMES); j <= std::min(frameCount - 1, i + NOVELTY_REACH_FRAMES); ++j) {
                 change = std::max(change, novelty[j]);
             }
-            if (depth >= DIP_DB || (depth >= SOFT_DIP_DB && change >= NOVELTY)) {
-                dips.push_back({ i, depth });
+#ifdef BONA_DEBUG
+            if (depth >= 1.f) {
+                std::printf("    dip %.2f depth %.1f change %.1f\n", frameTime(i), depth, change);
+            }
+#endif
+            if (depth >= WEAK_DIP_DB) {
+                const bool coloured = change >= NOVELTY;
+                run.dips.push_back({ i, depth + (coloured ? DIP_DB : 0.f), depth >= DIP_DB || (depth >= SOFT_DIP_DB && coloured) });
             }
         }
+        std::sort(run.dips.begin(), run.dips.end(), [](const Dip& a, const Dip& b) { return a.score > b.score; });
+        run.onsets.push_back(start);
+        runs.push_back(run);
+    }
 
-        // The deepest dips first; each at least minSpacing from the others and near enough
-        // to the ends of the run
-        std::sort(dips.begin(), dips.end(), [](const Dip& a, const Dip& b) { return a.depth > b.depth; });
-        std::vector<int> onsets { start };
-        const int edge = minSpacing * 7 / 10;
-        for (const Dip& dip : dips) {
-            if (dip.frame - start < edge || end - dip.frame < edge) {
-                continue;
-            }
-            bool apart = true;
-            for (size_t k = 1; k < onsets.size(); ++k) {
-                apart = apart && std::abs(dip.frame - onsets[k]) >= minSpacing;
-            }
-            if (apart) {
-                onsets.push_back(dip.frame);
+    // A dip can be taken at least spacing from the others and near enough to the ends of the run
+    auto canTake = [](const Run& run, int frame, int spacing) {
+        const int edge = spacing * 7 / 10;
+        if (frame - run.start < edge || run.end - frame < edge) {
+            return false;
+        }
+        for (size_t k = 1; k < run.onsets.size(); ++k) {
+            if (std::abs(frame - run.onsets[k]) < spacing) {
+                return false;
             }
         }
-        std::sort(onsets.begin(), onsets.end());
+        return true;
+    };
+    auto take = [](Run& run, int frame) {
+        run.onsets.insert(std::upper_bound(run.onsets.begin() + 1, run.onsets.end(), frame), frame);
+    };
 
-        for (size_t k = 0; k < onsets.size(); ++k) {
-            const int a = onsets[k];
-            const int b = k + 1 < onsets.size() ? onsets[k + 1] : end;
-            Syllable s;
-            s.onset = frameTime(a);
-            s.end = k + 1 < onsets.size() ? frameTime(b) : frameTime(end - 1);
-            s.peakDb = *std::max_element(db.begin() + a, db.begin() + b);
+    // The strong dips, the deepest first
+    for (Run& run : runs) {
+        for (const Dip& dip : run.dips) {
+            if (dip.strong && canTake(run, dip.frame, minSpacing)) {
+                take(run, dip.frame);
+            }
+        }
+    }
 
-            // the vowel: the middle half
-            const int quarter = (b - a) / 4;
-            const int va = b - a >= 4 ? a + quarter : a;
-            const int vb = b - a >= 4 ? b - quarter : b;
-            s.vowel.assign(MFCC_COUNT, 0.f);
-            for (int i = va; i < vb; ++i) {
-                for (int c = 0; c < MFCC_COUNT; ++c) {
-                    s.vowel[c] += features.mfcc[i][c] / float(vb - va);
+    // The syllables of the runs
+    auto build = [&]() {
+        std::vector<Syllable> syllables;
+        for (const Run& run : runs) {
+            const std::vector<int>& onsets = run.onsets;
+            for (size_t k = 0; k < onsets.size(); ++k) {
+                const int a = onsets[k];
+                const int b = k + 1 < onsets.size() ? onsets[k + 1] : run.end;
+                Syllable s;
+                s.onset = frameTime(a) + (k > 0 ? LEGATO_ONSET_SECS : 0.0);
+                s.end = k + 1 < onsets.size() ? frameTime(b) + LEGATO_ONSET_SECS : frameTime(run.end - 1);
+                s.peakDb = *std::max_element(db.begin() + a, db.begin() + b);
+
+                // the vowel: the middle half
+                const int quarter = (b - a) / 4;
+                const int va = b - a >= 4 ? a + quarter : a;
+                const int vb = b - a >= 4 ? b - quarter : b;
+                s.vowel.assign(MFCC_COUNT, 0.f);
+                for (int i = va; i < vb; ++i) {
+                    for (int c = 0; c < MFCC_COUNT; ++c) {
+                        s.vowel[c] += features.mfcc[i][c] / float(vb - va);
+                    }
+                }
+
+                // a hiss just before the voice (only before a run: inside it the voice goes on)
+                if (k == 0) {
+                    for (int i = std::max(0, a - HISS_REACH_FRAMES); i < a; ++i) {
+                        s.fricationFrames += hiss[i];
+                    }
+                }
+
+                // much softer than the syllables: the fading tail of the syllable before
+                if (s.peakDb < peakDb - TAIL_BELOW_PEAK_DB) {
+                    if (!syllables.empty()) {
+                        syllables.back().end = s.end;
+                    }
+                    continue;
+                }
+                syllables.push_back(s);
+            }
+        }
+        return syllables;
+    };
+    result = build();
+
+    // Toward the number of names heard: one dip more (a weaker one, a little closer) or one less
+    // (the weakest taken) at a time
+    const int closeSpacing = std::max(MIN_SYLLABLE_FRAMES, minSpacing * 6 / 10);
+    for (int step = 0; wantedCount > 0 && step < 500 && static_cast<int>(result.size()) != wantedCount; ++step) {
+        Run* bestRun = nullptr;
+        const Dip* best = nullptr;
+        if (static_cast<int>(result.size()) < wantedCount) {
+            for (Run& run : runs) {
+                for (const Dip& dip : run.dips) {
+                    const bool taken = std::find(run.onsets.begin(), run.onsets.end(), dip.frame) != run.onsets.end();
+                    if (!taken && canTake(run, dip.frame, closeSpacing) && (!best || dip.score > best->score)) {
+                        best = &dip;
+                        bestRun = &run;
+                    }
                 }
             }
-
-            // a hiss just before the voice (only before a run: inside it the voice goes on)
-            if (k == 0) {
-                for (int i = std::max(0, a - HISS_REACH_FRAMES); i < a; ++i) {
-                    s.fricationFrames += hiss[i];
+            if (!best) {
+                break;
+            }
+            take(*bestRun, best->frame);
+        } else {
+            for (Run& run : runs) {
+                for (const Dip& dip : run.dips) {
+                    const bool taken = std::find(run.onsets.begin() + 1, run.onsets.end(), dip.frame) != run.onsets.end();
+                    if (taken && (!best || dip.score < best->score)) {
+                        best = &dip;
+                        bestRun = &run;
+                    }
                 }
             }
-            result.push_back(s);
+            if (!best) {
+                break;
+            }
+            bestRun->onsets.erase(std::find(bestRun->onsets.begin() + 1, bestRun->onsets.end(), best->frame));
         }
+        result = build();
     }
 
     return result;
@@ -685,6 +773,284 @@ std::vector<QuantizedNote> mu::notation::bona::quantize(const std::vector<TimedS
         notes[i].duration = end - notes[i].tick;
     }
 
+    return notes;
+}
+
+namespace {
+//! a word in plain lower-case letters: Turkish and accented letters as their base letter
+std::string plainWord(const std::string& word)
+{
+    std::string out;
+    for (size_t i = 0; i < word.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(word[i]);
+        if (c < 0x80) {
+            out += static_cast<char>(std::tolower(c));
+            continue;
+        }
+        const unsigned char d = i + 1 < word.size() ? static_cast<unsigned char>(word[i + 1]) : 0;
+        char base = 0;
+        if (c == 0xC4 && (d == 0xB0 || d == 0xB1)) {
+            base = 'i';                                     // İ ı
+        } else if (c == 0xC5 && (d == 0x9E || d == 0x9F)) {
+            base = 's';                                     // Ş ş
+        } else if (c == 0xC3) {
+            if (d == 0x96 || d == 0xB6 || (d >= 0xB2 && d <= 0xB5) || (d >= 0x92 && d <= 0x95)) {
+                base = 'o';                                 // Ö ö ò ó ô õ
+            } else if ((d >= 0x88 && d <= 0x8B) || (d >= 0xA8 && d <= 0xAB)) {
+                base = 'e';                                 // È É Ê Ë è é ê ë
+            } else if ((d >= 0x80 && d <= 0x85) || (d >= 0xA0 && d <= 0xA5)) {
+                base = 'a';                                 // À … å
+            } else if ((d >= 0x8C && d <= 0x8F) || (d >= 0xAC && d <= 0xAF)) {
+                base = 'i';                                 // Ì … ï
+            } else if (d == 0x9C || d == 0xBC || (d >= 0x99 && d <= 0x9B) || (d >= 0xB9 && d <= 0xBB)) {
+                base = 'u';                                 // Ü ü ù ú û
+            }
+        }
+        if (base) {
+            out += base;
+        }
+        // the rest of a multi-byte letter
+        while (i + 1 < word.size() && (static_cast<unsigned char>(word[i + 1]) & 0xC0) == 0x80) {
+            ++i;
+        }
+    }
+    return out;
+}
+
+//! words the speech recognition writes for a name
+const std::vector<std::pair<std::string, std::string> >& nameSpellings()
+{
+    static const std::vector<std::pair<std::string, std::string> > spellings {
+        { "to", "do" }, { "tu", "do" }, { "doh", "do" }, { "du", "do" },
+        { "ray", "re" }, { "rey", "re" }, { "rei", "re" },
+        { "me", "mi" }, { "mii", "mi" },
+        { "fah", "fa" },
+        { "so", "sol" }, { "sole", "sol" }, { "soul", "sol" }, { "sool", "sol" },
+        { "lah", "la" },
+        { "ti", "si" }, { "sii", "si" },
+    };
+    return spellings;
+}
+
+//! a word as names: a name, a spelling of one, or names written together ("dore", "todo")
+bool wordAsNames(const std::string& word, std::vector<std::string>& names)
+{
+    if (syllableDegree(word) >= 0) {
+        names.push_back(word);
+        return true;
+    }
+    for (const auto& spelling : nameSpellings()) {
+        if (word == spelling.first) {
+            names.push_back(spelling.second);
+            return true;
+        }
+    }
+
+    // written together: the whole word in names (sol before so, si)
+    static const std::vector<std::pair<std::string, std::string> > pieces {
+        { "sol", "sol" }, { "do", "do" }, { "re", "re" }, { "mi", "mi" }, { "fa", "fa" }, { "la", "la" }, { "si", "si" },
+        { "to", "do" },
+    };
+    std::vector<std::string> found;
+    size_t at = 0;
+    while (at < word.size()) {
+        bool matched = false;
+        for (const auto& piece : pieces) {
+            if (word.compare(at, piece.first.size(), piece.first) == 0) {
+                found.push_back(piece.second);
+                at += piece.first.size();
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            return false;
+        }
+    }
+    if (found.size() < 2) {
+        return false;
+    }
+    names.insert(names.end(), found.begin(), found.end());
+    return true;
+}
+}
+
+std::vector<std::string> mu::notation::bona::namesFromText(const std::string& text)
+{
+    std::vector<std::string> names;
+    std::string word;
+    auto flush = [&]() {
+        if (!word.empty()) {
+            wordAsNames(plainWord(word), names);
+            word.clear();
+        }
+    };
+    for (size_t i = 0; i < text.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c >= 0x80 || std::isalpha(c)) {
+            word += text[i];
+        } else {
+            flush();
+        }
+    }
+    flush();
+    return names;
+}
+
+std::string mu::notation::bona::namesToText(const std::vector<std::string>& names)
+{
+    std::string text;
+    for (const std::string& name : names) {
+        if (!text.empty()) {
+            text += ' ';
+        }
+        text += name;
+    }
+    return text;
+}
+
+void mu::notation::bona::fitSyllables(std::vector<Syllable>& syllables, size_t count)
+{
+    // too many: the syllable nearest to the one before joins it
+    while (syllables.size() > count && syllables.size() > 1) {
+        size_t nearest = 1;
+        for (size_t i = 2; i < syllables.size(); ++i) {
+            if (syllables[i].onset - syllables[i - 1].onset < syllables[nearest].onset - syllables[nearest - 1].onset) {
+                nearest = i;
+            }
+        }
+        Syllable& before = syllables[nearest - 1];
+        before.end = syllables[nearest].end;
+        before.peakDb = std::max(before.peakDb, syllables[nearest].peakDb);
+        syllables.erase(syllables.begin() + nearest);
+    }
+
+    // too few: the longest is split in two
+    while (!syllables.empty() && syllables.size() < count) {
+        size_t longest = 0;
+        for (size_t i = 1; i < syllables.size(); ++i) {
+            if (syllables[i].end - syllables[i].onset > syllables[longest].end - syllables[longest].onset) {
+                longest = i;
+            }
+        }
+        Syllable second = syllables[longest];
+        const double middle = (second.onset + second.end) / 2.0;
+        second.onset = middle;
+        second.fricationFrames = 0;
+        syllables[longest].end = middle;
+        syllables.insert(syllables.begin() + longest + 1, second);
+    }
+}
+
+namespace {
+constexpr double MIN_UNIT_SECS = 0.15;
+constexpr double MAX_UNIT_SECS = 1.6;
+constexpr double UNIT_FOLLOW = 0.25;          // how fast the unit follows the singer
+constexpr double UNIT_PER_EXTRA = 0.08;       // the cost of each unit more than one between two onsets
+constexpr double USUAL_QUARTER_BPM = 80.0;
+constexpr double REST_UNITS = 1.75;           // a silence this long (in units) is a rest
+
+//! the onsets in whole units from a first unit, the unit following the singer; the rms error, in
+//! units (extra: the mean of the units more than one between two onsets)
+double followUnits(const std::vector<double>& intervals, double unitSecs, std::vector<int>* units, double* extra = nullptr)
+{
+    double unit = unitSecs;
+    double sum = 0.0;
+    int extraUnits = 0;
+    for (double interval : intervals) {
+        const int n = std::max(1, static_cast<int>(std::lround(interval / unit)));
+        const double error = interval / unit - n;
+        sum += error * error;
+        extraUnits += n - 1;
+        unit = (1.0 - UNIT_FOLLOW) * unit + UNIT_FOLLOW * interval / n;
+        if (units) {
+            units->push_back(n);
+        }
+    }
+    if (extra) {
+        *extra = intervals.empty() ? 0.0 : double(extraUnits) / intervals.size();
+    }
+    return intervals.empty() ? 0.0 : std::sqrt(sum / intervals.size());
+}
+}
+
+double mu::notation::bona::estimateUnitSecs(const std::vector<Syllable>& syllables)
+{
+    std::vector<double> intervals;
+    for (size_t i = 1; i < syllables.size(); ++i) {
+        intervals.push_back(syllables[i].onset - syllables[i - 1].onset);
+    }
+    if (intervals.size() < 2) {
+        return intervals.empty() ? 0.0 : std::clamp(intervals.front(), MIN_UNIT_SECS, MAX_UNIT_SECS);
+    }
+
+    // The unit that puts the onsets nearest to whole units; a shorter one fits more easily (half
+    // of it, a quarter …), so each unit more between two onsets costs a little
+    double best = 0.0;
+    double bestCost = 1e9;
+    for (double unit = MAX_UNIT_SECS; unit >= MIN_UNIT_SECS; unit *= 0.99) {
+        double extra = 0.0;
+        const double cost = followUnits(intervals, unit, nullptr, &extra) + UNIT_PER_EXTRA * extra;
+        if (cost < bestCost) {
+            bestCost = cost;
+            best = unit;
+        }
+    }
+    return best;
+}
+
+int mu::notation::bona::unitNoteValue(double unitSecs)
+{
+    int bestValue = 8;
+    double bestDistance = 1e9;
+    for (int value : { 2, 4, 8, 16 }) {
+        const double quarterSecs = unitSecs * value / 4.0;
+        const double distance = std::abs(std::log(60.0 / quarterSecs / USUAL_QUARTER_BPM));
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestValue = value;
+        }
+    }
+    return bestValue;
+}
+
+std::vector<QuantizedNote> mu::notation::bona::quantizeFree(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks)
+{
+    std::vector<QuantizedNote> notes;
+    if (syllables.empty() || unitSecs <= 0.0 || unitTicks <= 0) {
+        return notes;
+    }
+
+    std::vector<double> intervals;
+    for (size_t i = 1; i < syllables.size(); ++i) {
+        intervals.push_back(syllables[i].onset - syllables[i - 1].onset);
+    }
+    std::vector<int> units;
+    followUnits(intervals, unitSecs, &units);
+
+    // the unit at each note, as it followed the singer
+    double unit = unitSecs;
+    int tick = 0;
+    for (size_t i = 0; i < syllables.size(); ++i) {
+        const Syllable& s = syllables[i];
+        int noteUnits;
+        if (i < units.size()) {
+            const int n = units[i];
+            noteUnits = n;
+            // a long silence before the next one: a rest (a reader often lets a note go a little
+            // early, so the note leans to the longer value)
+            const double silence = syllables[i + 1].onset - s.end;
+            if (n >= 2 && silence >= REST_UNITS * unit) {
+                noteUnits = std::clamp(n - static_cast<int>(std::lround(silence / unit - 0.25)), 1, n - 1);
+            }
+            notes.push_back({ tick, noteUnits * unitTicks, static_cast<int>(i) });
+            tick += n * unitTicks;
+            unit = (1.0 - UNIT_FOLLOW) * unit + UNIT_FOLLOW * intervals[i] / n;
+        } else {
+            noteUnits = std::max(1, static_cast<int>(std::lround((s.end - s.onset) / unit + 0.25)));
+            notes.push_back({ tick, noteUnits * unitTicks, static_cast<int>(i) });
+        }
+    }
     return notes;
 }
 

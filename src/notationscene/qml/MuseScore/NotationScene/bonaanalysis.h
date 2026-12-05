@@ -45,9 +45,11 @@ struct AnalysisInfo {
     float thresholdDb = 0.f;  // a frame louder than this (and voiced) is sound
 };
 
-//! minSpacingSecs: two syllables of one run of voice are at least this far apart (from the grid)
+//! minSpacingSecs: two syllables of one run of voice are at least this far apart (from the grid).
+//! wantedCount > 0 (the number of names the speech recognition heard): weaker consonants are
+//! taken, or the weakest left out, to come near that many syllables.
 std::vector<Syllable> findSyllables(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info = nullptr,
-                                    double minSpacingSecs = 0.12);
+                                    double minSpacingSecs = 0.12, int wantedCount = 0);
 
 // Names of the syllables
 
@@ -72,6 +74,16 @@ std::string recognize(const Syllable& syllable, const SyllableModel& model);   /
 std::string serializeModel(const SyllableModel& model);
 bool parseModel(const std::string& text, SyllableModel& model);
 
+// Names from the speech recognition (Whisper)
+
+//! the syllable names in a text: "To do re, mi fa." -> do do re mi fa ("to" is do, "dore" is
+//! do re); words that are not names are left out
+std::vector<std::string> namesFromText(const std::string& text);
+std::string namesToText(const std::vector<std::string>& names);   // "do re mi"
+
+//! as many syllables as names: the closest syllables are joined, the longest split in two
+void fitSyllables(std::vector<Syllable>& syllables, size_t count);
+
 // Rhythm
 
 struct TimedSpan {
@@ -90,6 +102,17 @@ struct QuantizedNote {
 double alignmentOffset(const std::vector<TimedSpan>& spans, int gridTicks, double* strength = nullptr);
 
 std::vector<QuantizedNote> quantize(const std::vector<TimedSpan>& spans, int gridTicks);
+
+//! A recording without a click (a sound file): the time of the smallest note (the unit) from the
+//! onsets alone, 0 if there are too few
+double estimateUnitSecs(const std::vector<Syllable>& syllables);
+
+//! the note value of the unit (2, 4, 8, 16) that makes the tempo of a quarter most usual
+int unitNoteValue(double unitSecs);
+
+//! the notes of a recording without a click: whole units from each onset to the next, the unit
+//! following a singer who slowly speeds up or slows down
+std::vector<QuantizedNote> quantizeFree(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks);
 
 //! 16-bit mono WAV, for checking a recording afterwards
 bool writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate);

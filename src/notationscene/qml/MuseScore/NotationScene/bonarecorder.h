@@ -4,7 +4,8 @@
  * Makam: microphone input of the Bona window (note entry by voice). The default capture device
  * is opened with miniaudio (thirdparty/miniaudio, public domain / MIT-0) as 16 kHz mono float;
  * while the window is open the level is measured, and between beginRecording() and
- * endRecording() the samples are kept.
+ * endRecording() the samples are kept. Sound files are decoded with miniaudio too (Media
+ * Foundation on Windows for m4a).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -58,4 +59,8 @@ public:
 private:
     std::unique_ptr<Impl> m;
 };
+
+//! a sound file (wav, mp3, flac; on Windows also m4a, aac, wma) as mono float at sampleRate; false
+//! and a message if it cannot be read. path: UTF-8
+bool decodeAudioFile(const std::string& path, int sampleRate, std::vector<float>& samples, std::string& error);
 }
