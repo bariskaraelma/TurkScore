@@ -58,6 +58,9 @@ constexpr int NOVELTY_REACH_FRAMES = 5;       // the change of colour is this ne
 constexpr int DIP_REACH_FRAMES = 15;          // the loudness on both sides, within 150 ms
 constexpr int DIP_EDGE_FRAMES = 5;
 constexpr int DIP_LOWEST_FRAMES = 12;         // a dip is the lowest point within 120 ms (one consonant, one dip)
+constexpr int NOTE_LOWEST_FRAMES = 8;         // … for the alignment pieces, farther than 80 ms only among
+                                              // the frames of its own pitch (Kayıt (6): the dip before a
+                                              // 32nd, mi' 0.12 s, was hidden by the r of the re after it)
 constexpr double LEGATO_ONSET_SECS = 0.04;    // the vowel (the beat) is heard this long after the dip of its consonant
 
 // MFCC
@@ -279,7 +282,7 @@ float distance(const std::vector<float>& a, const std::vector<float>& b)
 }
 
 std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info,
-                                                        double minSpacingSecs, int wantedCount)
+                                                        double minSpacingSecs, int wantedCount, bool fine)
 {
     std::vector<Syllable> result;
 
@@ -433,11 +436,17 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
         const int start = run.start;
         const int end = run.end;
         for (int i = start + DIP_EDGE_FRAMES; i < end - DIP_EDGE_FRAMES; ++i) {
-            bool lowest = true;
-            for (int j = std::max(start, i - DIP_LOWEST_FRAMES); j <= std::min(end - 1, i + DIP_LOWEST_FRAMES); ++j) {
-                lowest = lowest && (smooth[j] > smooth[i] || (smooth[j] == smooth[i] && j >= i));
-            }
-            if (!lowest) {
+            auto lowestWithin = [&](int reach, bool ownNote) {
+                for (int j = std::max(start, i - reach); j <= std::min(end - 1, i + reach); ++j) {
+                    if (!(smooth[j] > smooth[i] || (smooth[j] == smooth[i] && j >= i))
+                        && !(ownNote && std::abs(j - i) > NOTE_LOWEST_FRAMES
+                             && (pitch[j] <= 0.f || std::abs(pitch[j] - pitch[i]) >= PITCH_STEP_SEMIS))) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            if (!lowestWithin(DIP_LOWEST_FRAMES, fine && pitch[i] > 0.f)) {
                 continue;   // not the lowest point of its consonant
             }
             float leftMax = smooth[i];
@@ -1256,6 +1265,10 @@ constexpr double METER_START_SIGMA = 0.15;   // the tempo at the start, against 
 constexpr double METER_ON_BEAT = 0.3;        // an onset on a beat (not the first of the measure)
 constexpr double METER_HALF_BEAT = 0.9;      // between the beats
 constexpr double METER_OFF_BEAT = 1.4;       // finer
+constexpr double METER_FINE_COST = 1.0;      // a dotted 16th and a 32nd (fa16. mi32), not common, and only
+constexpr double FINE_SHORT_UNITS = 1.6;      // if the 32nd was sung shorter than this many 32nds and
+constexpr double FINE_DOTTED_LOW = 2.3;       // the dotted 16th between these (Kayıt (5): a mi of 0.36 s
+constexpr double FINE_DOTTED_HIGH = 3.7;      // taken for a 32nd moved four measures)
 constexpr double METER_COUNT_COST = 3.0;     // a counted syllable ("re ki üç") not an eighth long
 constexpr double COUNT_REST_SECS = 0.25;      // a breath this long after the last count may be a rest
 constexpr double COUNT_REST_COST = 0.5;       // (Kayıt (4) "la ki" and 0.3 s: la4 and an eighth rest, as
@@ -1297,9 +1310,27 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
     const int K = static_cast<int>(tempos.size());
     const int L = measureUnits;
     static const int USUAL[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
+    // on 32nds: the values of 16ths, and 3 + 1 (a dotted 16th from a 16th, then its 32nd: from the
+    // middle of a 16th only a 32nd goes on, so a 32nd is never alone; Kayıt (6): fa16. mi32, si16. do32)
+    static const int USUAL_FINE[] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 };
+    const bool fine = meter.fine;
+    const double INF = 1e18;
+    std::vector<int> units(M, 0);   // units from each onset to the next
+    std::vector<double> unitAt(M, unitSecs);
+
+    // The rhythm: the places and a slowly moving tempo, the cheapest for all the notes. With 32nds,
+    // first on the values of 16ths alone, then with the dotted 16th and its 32nd: taken only if a
+    // 32nd changes its own measure, not those before (Kayıt (5): a 32nd in measure 7 moved 3–6)
+    auto solve = [&](bool allowFine) {
+    std::vector<int> values;
+    for (int n : fine ? std::vector<int>(std::begin(USUAL_FINE), std::end(USUAL_FINE))
+                      : std::vector<int>(std::begin(USUAL), std::end(USUAL))) {
+        if (!fine || allowFine || n % 2 == 0) {
+            values.push_back(n);
+        }
+    }
 
     // cost[i][place][tempo]; back: the place, the tempo and the units before
-    const double INF = 1e18;
     auto index = [&](int place, int k) { return place * K + k; };
     std::vector<std::vector<double> > cost(M, std::vector<double>(L * K, INF));
     std::vector<std::vector<int> > backPlace(M, std::vector<int>(L * K, -1));
@@ -1334,7 +1365,14 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
                 for (int k2 = std::max(0, k - METER_TEMPO_MOVE); k2 <= std::min(K - 1, k + METER_TEMPO_MOVE); ++k2) {
                     const double move = std::log(tempos[k2] / tempos[k]);
                     const double tempoCost = move * move / (2.0 * METER_TEMPO_SIGMA * METER_TEMPO_SIGMA);
-                    for (int n : USUAL) {
+                    for (int n : values) {
+                        if (fine && (place % 2 == 1 ? n != 1 : n == 1)) {
+                            continue;
+                        }
+                        if (fine && ((n == 1 && interval > FINE_SHORT_UNITS * tempos[k2])
+                                     || (n == 3 && (interval < FINE_DOTTED_LOW * tempos[k2] || interval > FINE_DOTTED_HIGH * tempos[k2])))) {
+                            continue;   // not sung as a 32nd figure
+                        }
                         const double written = n * tempos[k2];
                         const double sung = std::clamp(written, shortest, interval);   // the nearest sung length
                         if (std::abs(std::log(sung / written)) > 1.0) {
@@ -1354,7 +1392,7 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
                         const double countCost = !(i < counted.size() && counted[i]) || n == eighth ? 0.0
                                                  : countRest && n > eighth ? COUNT_REST_COST : METER_COUNT_COST;
                         const double total = here + tempoCost + timing * timing / 2.0
-                                             + placeCost(next, unitsPerBeat) + countCost;
+                                             + placeCost(next, unitsPerBeat) + countCost + (fine && n == 3 ? METER_FINE_COST : 0.0);
                         const int to = index(next, k2);
                         if (total < cost[i + 1][to]) {
                             cost[i + 1][to] = total;
@@ -1376,16 +1414,14 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
         }
     }
     if (bestState < 0) {
-        return quantizeFree(syllables, unitSecs, unitTicks);
+        return false;
     }
-    std::vector<int> units(M, 0);   // units from each onset to the next
-    std::vector<double> unitAt(M, unitSecs);
     int place = bestState / K;
     int k = bestState % K;
     for (size_t i = M - 1; i > 0; --i) {
         const int s = index(place, k);
         if (backPlace[i][s] < 0) {
-            return quantizeFree(syllables, unitSecs, unitTicks);
+            return false;
         }
         units[i - 1] = backUnits[i][s];
         unitAt[i] = tempos[k];
@@ -1394,6 +1430,39 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
         place = p;
     }
     unitAt[0] = tempos[k];
+    return true;
+    };
+    if (!solve(false)) {
+        return quantizeFree(syllables, unitSecs, unitTicks);
+    }
+    if (fine) {
+        const std::vector<int> evenUnits = units;
+        const std::vector<double> evenUnitAt = unitAt;
+        bool keep = solve(true);
+        if (keep) {
+            // taken if it changes nothing before the measure of its first 32nd
+            const int startAt = ((startPlace % L) + L) % L;
+            int place = startAt;
+            int firstChange = -1;
+            int firstFigure = -1;
+            int evenPlace = startAt;
+            for (size_t i = 0; i + 1 < M; ++i) {
+                if (firstChange < 0 && (units[i] != evenUnits[i] || place != evenPlace)) {
+                    firstChange = place / L;
+                }
+                if (firstFigure < 0 && units[i] == 3) {
+                    firstFigure = place / L;
+                }
+                place += units[i];
+                evenPlace += evenUnits[i];
+            }
+            keep = firstChange < 0 || (firstFigure >= 0 && firstChange >= firstFigure);
+        }
+        if (!keep) {
+            units = evenUnits;
+            unitAt = evenUnitAt;
+        }
+    }
 
     // The notes: each to the next onset (a rest only after a long silence, if wanted)
     std::vector<QuantizedNote> notes;
@@ -1422,6 +1491,9 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeInMeasure(const std::vect
             tick += n * unitTicks;
         } else {
             noteUnits = std::max(1, usualUnits((s.end - s.onset) / unitAt[i] + 0.25));
+            if (fine && noteUnits % 2 == 1) {
+                noteUnits += 1;   // a 32nd only in its figure
+            }
             if (i < names.size() && isHoldName(names[i])) {
                 noteUnits = std::max(1, meter.restUnits);   // the last count, an eighth like the others (no tie)
             }
@@ -1482,7 +1554,7 @@ constexpr double SUNG_FIT = 0.6;           // this share of the named notes fit:
 constexpr int SUNG_MIN_NOTES = 4;
 constexpr double SUNG_STEADY = 0.5;        // and this share hold a steady pitch
 constexpr double ALTER_SEMIS = 0.7;        // this far from the donanım (after the local tuning): an accidental
-constexpr double REACH_SEMIS = 0.1;         // an accidental: sung at the other perde, this near or beyond
+constexpr double REACH_SEMIS = 0.05;        // an accidental: sung at the other perde, this near or beyond
                                             // (Kayıt (5): a do diyez sung 0.77 low, 4 komas being 0.91,
                                             // written natural; the user: "çok sade düşün")
                                            // (0.6: a flat la of Kayıt (3) got a bakiye bemol)
@@ -1770,6 +1842,7 @@ namespace {
 constexpr double SEARCH_TUNING_STEP = 0.5;  // not sung at first: the tunings tried for the alignment
 constexpr size_t SEARCH_KEPT_TENTHS = 9;     // … and of the names at least this many tenths kept
 constexpr int SEARCH_MAX_KOMAS = 8;          // … and every perde nearer the donanım than this
+constexpr int ALIGN_KOMA_DRIFT = 1;         // a perde sung this many komas off the donanım is still its perde
 constexpr double OVER_SEGMENT = 1.3;       // the finer segmentation for the alignment: this many syllables per name
 constexpr int MAX_GROUP = 6;               // a name takes at most this many pieces
 constexpr double PIECE_COST = 0.4;         // each piece more in a name, after a gap
@@ -1882,6 +1955,9 @@ std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllabl
             if (pitch > 0.0) {
                 best = MAX_PITCH_COST;
                 for (int koma : AEU_KOMAS) {
+                    if (koma != keyKomas[degree] && (std::abs(koma) == 1 || std::abs(koma) == 8)) {
+                        continue;   // a koma or a büyük mücennep off the donanım: rather another name (Kayıt (5): mi on a re)
+                    }
                     const double expected = tuningSemis + (DEGREE_KOMAS[degree] + koma) * SEMIS_PER_KOMA;
                     const double other = koma == keyKomas[degree] ? 0.0 : (koma == 0 ? NATURAL_COST : ACCIDENTAL_COST);
                     best = std::min(best, std::abs(wrap12(pitch - expected)) + other);
@@ -2036,7 +2112,7 @@ std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<flo
     // one off, fit 0.40; then the tuning is not known either, each is tried)
     if (!names.empty()) {
         std::vector<Syllable> pieces = findSyllables(samples, sampleRate, nullptr, minSpacingSecs,
-                                                     static_cast<int>(std::ceil(names.size() * OVER_SEGMENT)));
+                                                     static_cast<int>(std::ceil(names.size() * OVER_SEGMENT)), true);
         if (pieces.size() < names.size()) {
             fitSyllables(pieces, names.size());
         }
@@ -2048,12 +2124,21 @@ std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<flo
                 tunings.push_back(first.tuningSemis + t);
             }
         }
+        // the perdes the names are looked for on: the donanım, or a koma off it as the first pass
+        // heard it sung (Kayıt (5): fa a koma high all along); farther is the first pass gone wrong
+        // (Kayıt (6): mi with a büyük mücennep bemol, re bakiye bemol, the names one off)
+        std::vector<int> alignKomas = keyKomas;
+        for (size_t d = 0; d < alignKomas.size() && d < first.komas.size(); ++d) {
+            if (std::abs(first.komas[d] - keyKomas[d]) <= ALIGN_KOMA_DRIFT) {
+                alignKomas[d] = first.komas[d];
+            }
+        }
         SolfegeReading best;
         std::vector<Syllable> bestAligned;
         std::vector<std::string> bestKept;
         for (double tuning : tunings) {
             std::vector<std::string> kept;
-            std::vector<Syllable> aligned = alignByPitch(pieces, names, first.komas.size() == 7 ? first.komas : keyKomas, tuning, &kept);
+            std::vector<Syllable> aligned = alignByPitch(pieces, names, alignKomas, tuning, &kept);
             if (aligned.empty() || aligned.size() != kept.size()) {
                 continue;
             }

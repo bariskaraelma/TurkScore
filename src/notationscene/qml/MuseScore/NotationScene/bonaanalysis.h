@@ -54,9 +54,10 @@ struct AnalysisInfo {
 
 //! minSpacingSecs: two syllables of one run of voice are at least this far apart (from the grid).
 //! wantedCount > 0 (the number of names the speech recognition heard): weaker consonants are
-//! taken, or the weakest left out, to come near that many syllables.
+//! taken, or the weakest left out, to come near that many syllables. fine: the pieces for the
+//! alignment by pitch, a dip with a change of colour kept even near a deeper one (a 32nd).
 std::vector<Syllable> findSyllables(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info = nullptr,
-                                    double minSpacingSecs = 0.12, int wantedCount = 0);
+                                    double minSpacingSecs = 0.12, int wantedCount = 0, bool fine = false);
 
 // Names of the syllables
 
@@ -142,6 +143,7 @@ struct Meter {
     int unitsPerBeat = 0;   // a beat (the note of the time signature), in units
     int startPlace = 0;     // the first onset, in units from the start of its measure
     int restUnits = 1;      // the shortest rest a silence is written as (an eighth), in units
+    bool fine = false;      // units are 32nds: the values of 16ths, and a dotted 16th with its 32nd
 };
 
 std::vector<QuantizedNote> quantizeInMeasure(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks,

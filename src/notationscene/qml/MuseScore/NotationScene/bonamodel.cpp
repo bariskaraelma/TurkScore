@@ -1111,7 +1111,9 @@ void BonaModel::analyzeAndWrite()
         const Measure* measure = score->tick2measure(startTick);
         const Fraction timesig = measure ? measure->timesig() : Fraction(4, 4);
         const int denominator = std::max(1, timesig.denominator());
-        const int gridValue = std::clamp(std::max({ unitValue, 2 * denominator, MIN_GRID_VALUE }), 4, 64);
+        // on 32nds: the values of 16ths and the dotted 16th with its 32nd (fa16. mi32)
+        const int gridValue = 2 * std::clamp(std::max({ unitValue, 2 * denominator, MIN_GRID_VALUE }), 4, 64);
+        meter.fine = true;
         gridTicks = Constants::DIVISION * 4 / gridValue;
         meter.measureUnits = timesig.ticks() / gridTicks;
         meter.unitsPerBeat = std::max(1, Constants::DIVISION * 4 / denominator / gridTicks);
