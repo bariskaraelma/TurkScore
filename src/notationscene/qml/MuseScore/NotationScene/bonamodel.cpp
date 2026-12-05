@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -32,9 +33,11 @@
 #include "settings.h"
 #include "types/translatablestring.h"
 
+#include "engraving/dom/chord.h"
 #include "engraving/dom/chordrest.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/measure.h"
+#include "engraving/dom/note.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
@@ -42,6 +45,7 @@
 #include "engraving/dom/tempo.h"
 #include "engraving/dom/utils.h"
 #include "engraving/types/constants.h"
+#include "engraving/editing/makamtuner.h"
 
 using namespace mu::notation;
 
@@ -119,6 +123,25 @@ QString durationName(int ticks)
     default: break;
     }
     return QString("%1/16").arg(ticks / (q / 4));
+}
+
+//! "2 oktav 1 yarım ses pes"
+QString tuningText(double semis)
+{
+    const int total = static_cast<int>(std::lround(std::abs(semis)));
+    if (total == 0) {
+        return QString("yazıldığı perdede");
+    }
+    const int octaves = total / 12;
+    const int rest = total % 12;
+    QStringList parts;
+    if (octaves > 0) {
+        parts << QString("%1 oktav").arg(octaves);
+    }
+    if (rest > 0) {
+        parts << QString("%1 yarım ses").arg(rest);
+    }
+    return parts.join(" ") + (semis < 0 ? QString(" pes") : QString(" tiz"));
 }
 
 QString tempPath(const QString& name)
@@ -486,7 +509,8 @@ void BonaModel::transcribeOrAnalyze()
         "-m", m_speechModel, "-l", "tr", "-f", wav,
         "--prompt", QString::fromUtf8(SPEECH_PROMPT),
         "-t", QString::number(threads),
-        "-nt", "-np", "-otxt", "-of", textBase,
+        // not -nt: without timestamps Whisper leaves out most of a long recording (52 s: 11 of 98 names)
+        "-np", "-otxt", "-of", textBase,
     };
     connect(m_speechProcess.get(), &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
         onTranscribed(status == QProcess::NormalExit && exitCode == 0);
@@ -803,7 +827,14 @@ void BonaModel::analyzeAndWrite()
 
     // The names heard by the speech recognition give the number of syllables
     const bool heard = !m_names.empty();
-    const int wanted = heard ? static_cast<int>(m_names.size()) : 0;
+
+    // The donanım and the staff, for the solfège (sung on the pitches)
+    const Staff* staff = score->staff(m_staffIdx);
+    const Fraction startTick = Fraction::fromTicks(m_startTick);
+    std::vector<int> keyKomas = staff ? makam::keySigKomas(staff->keySigEvent(startTick)) : std::vector<int>();
+    keyKomas.resize(7, 0);
+    const int middleStep = staff ? absStep(MIDDLE_LINE, staff->clef(startTick)) : LA_STEP;
+    bona::SolfegeReading reading;
 
     bona::AnalysisInfo info;
     std::vector<bona::Syllable> syllables;
@@ -821,10 +852,8 @@ void BonaModel::analyzeAndWrite()
 
     if (m_fromFile) {
         // No click: the unit (the smallest note) from the onsets, following the singer
-        syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, wanted);
-        if (heard) {
-            bona::fitSyllables(syllables, m_names.size());
-        }
+        syllables = bona::syllablesOfNames(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
+                                           keyKomas, middleStep, &reading);
         unitSecs = bona::estimateUnitSecs(syllables);
         unitValue = bona::unitNoteValue(unitSecs);
         gridTicks = Constants::DIVISION * 4 / unitValue;
@@ -840,10 +869,8 @@ void BonaModel::analyzeAndWrite()
         const double gridSecs = m_quarterSecs * 4.0 / m_grid;
         minSpacing = std::clamp(0.6 * gridSecs, 0.10, 0.25);
 
-        syllables = bona::findSyllables(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, wanted);
-        if (heard) {
-            bona::fitSyllables(syllables, m_names.size());
-        }
+        syllables = bona::syllablesOfNames(m_samples, bona::MicRecorder::SAMPLE_RATE, &info, minSpacing, m_names,
+                                           keyKomas, middleStep, &reading);
 
         // The recording was played at the Bona speed; the time map of the score now has the speed
         // set afterwards
@@ -884,6 +911,9 @@ void BonaModel::analyzeAndWrite()
         names.push_back(heard && i < m_names.size() ? m_names[i] : bona::recognize(syllables[i], m_syllables));
     }
 
+    // "ki", "üç": the note before goes on
+    notes = bona::joinHolds(notes, names);
+
     // The analysis, for checking afterwards
     {
         bona::writeWav(tempPath("makam-bona-son.wav").toStdString(), m_samples, bona::MicRecorder::SAMPLE_RATE);
@@ -903,14 +933,21 @@ void BonaModel::analyzeAndWrite()
             }
             out << "en az hece araligi sn: " << minSpacing << ", baslangic tick: " << m_startTick << ", birim: " << gridTicks << " tick\n";
             out << "ogretilmis hece: " << m_syllables.templates.size() << ", s/f esigi " << m_syllables.fricationThreshold << "\n";
-            out << "heceler (kayit sn, hisirti, ad):\n";
+            out << "solfej: " << (reading.sung ? "evet" : "hayir") << ", uyum " << reading.fit << ", akort (soylenen - yazilan) "
+                << reading.tuningSemis << " yarim ses, donanim komalari " << keyKomas[0] << " " << keyKomas[1] << " " << keyKomas[2]
+                << " " << keyKomas[3] << " " << keyKomas[4] << " " << keyKomas[5] << " " << keyKomas[6] << "\n";
+            out << "heceler (kayit sn, hisirti, ad, perde midi/yayilma, yazilan basamak/koma/sapma):\n";
             for (size_t i = 0; i < syllables.size(); ++i) {
                 out << "  " << syllables[i].onset << " - " << syllables[i].end;
                 if (i < spans.size()) {
                     out << "  ->  " << spans[i].onset << " - " << spans[i].end;
                 }
                 out << "  (" << syllables[i].peakDb << " dB)  hisirti " << syllables[i].fricationFrames
-                    << "  " << QString::fromStdString(names[i]) << "\n";
+                    << "  " << QString::fromStdString(names[i]) << "  perde " << syllables[i].pitch << "/" << syllables[i].pitchSpread;
+                if (i < reading.pitches.size() && reading.pitches[i].step >= 0) {
+                    out << "  -> " << reading.pitches[i].step << " " << reading.pitches[i].koma << " " << reading.pitches[i].offSemis;
+                }
+                out << "\n";
             }
             out << "notalar (tick, sure, hece):\n";
             for (const bona::QuantizedNote& n : notes) {
@@ -938,6 +975,8 @@ void BonaModel::analyzeAndWrite()
     int written = 0;
     int previousStep = -1;
     QStringList writtenNames;
+    std::map<int, int> carry;          // solfège: step -> koma of an accidental, until the end of the measure
+    const Measure* carryMeasure = nullptr;
 
     INotationUndoStackPtr undoStack = notation->undoStack();
     undoStack->prepareChanges(muse::TranslatableString("undoableAction", "Bona"));
@@ -954,8 +993,16 @@ void BonaModel::analyzeAndWrite()
         // one near the middle of the staff)
         const std::string& name = names[n.index];
         const int degree = bona::syllableDegree(name);
-        int step = bona::isRestName(name) ? -1 : LA_STEP;   // "es": a rest of its length
-        if (degree >= 0) {
+        const bool silent = bona::isRestName(name) || bona::isHoldName(name);   // "es" (a count at the start): a rest
+        int step = silent ? -1 : LA_STEP;
+        const bona::SungPitch* sung = reading.sung && static_cast<size_t>(n.index) < reading.pitches.size()
+                                      && reading.pitches[n.index].step >= 0 && !silent
+                                      ? &reading.pitches[n.index] : nullptr;
+        if (sung) {
+            // solfège: the octave from the voice
+            step = sung->step;
+            previousStep = step;
+        } else if (degree >= 0) {
             const int reference = previousStep >= 0
                                   ? previousStep
                                   : absStep(MIDDLE_LINE, score->staff(m_staffIdx)->clef(cur));
@@ -967,9 +1014,34 @@ void BonaModel::analyzeAndWrite()
         if (!putNoteRest(score, track, cur, duration, step)) {
             break;
         }
+
+        // solfège: an accidental where the voice is clearly off the donanım (fa natural in Hicaz)
+        QString shownName = name.empty() ? QString("?") : QString::fromStdString(name);
+        if (sung) {
+            const int sungDegree = ((step % 7) + 7) % 7;
+            shownName = QString::fromStdString(bona::syllableNames()[sungDegree]);
+            const Measure* measure = score->tick2measure(cur);
+            if (measure != carryMeasure) {
+                carry.clear();
+                carryMeasure = measure;
+            }
+            const int read = carry.count(step) ? carry[step] : keyKomas[sungDegree];
+            if (sung->koma != read) {
+                const AccidentalType type = makam::accidentalOfKoma(sung->koma);
+                ChordRest* cr = score->findCR(cur, track);
+                Note* note = cr && cr->isChord() ? toChord(cr)->upNote() : nullptr;
+                if (note && type != AccidentalType::NONE) {
+                    score->changeAccidental(note, type);
+                    carry[step] = sung->koma;
+                }
+            }
+            if (sung->koma != keyKomas[sungDegree]) {
+                shownName += sung->koma == 0 ? QString("♮") : QString("(%1%2)").arg(sung->koma > 0 ? "+" : "").arg(sung->koma);
+            }
+        }
         cur += duration;
         ++written;
-        writtenNames << (name.empty() ? QString("?") : QString::fromStdString(name)) + QString("·") + durationName(n.duration);
+        writtenNames << shownName + QString("·") + durationName(n.duration);
     }
     const Fraction end = cur;
     if (cur.ticks() < m_writtenEndTick) {
@@ -1006,9 +1078,13 @@ void BonaModel::analyzeAndWrite()
     } else if (shiftMs <= -10) {
         shiftText = QString(" Klikten ortalama %1 ms erken okudunuz; düzeltildi.").arg(-shiftMs);
     }
-    const QString pitchText = heard
-                              ? QString(" Yanlış duyulan heceyi kutuda düzeltip Bu hecelerle yaz'a basabilirsiniz.")
-                              : (m_syllables.empty() ? QString(" Heceler öğretilmediği için notalar La yazıldı.") : QString());
+    QString pitchText = heard
+                        ? QString(" Yanlış duyulan heceyi kutuda düzeltip Bu hecelerle yaz'a basabilirsiniz.")
+                        : (m_syllables.empty() && !reading.sung ? QString(" Heceler öğretilmediği için notalar La yazıldı.") : QString());
+    if (reading.sung) {
+        pitchText = QString(" Perdeli solfej olarak okundu (sesiniz yazılandan %1); oktav ve arızalar sesten alındı.")
+                    .arg(tuningText(reading.tuningSemis)) + pitchText;
+    }
     const Measure* lastMeasure = score->tick2measure(end - Fraction::fromTicks(1));
     setStatusText(QString("%1.–%2. ölçü yazıldı.%3%4 Yanlışsa Geri al'a basın.")
                   .arg(score->tick2measure(start)->no() + 1)

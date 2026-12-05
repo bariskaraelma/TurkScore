@@ -37,6 +37,11 @@ constexpr int FRAME_WINDOW_HOPS = 3;          // each frame looks at 30 ms
 constexpr double MIN_F0 = 70.0;               // voice range for the voicing test
 constexpr double MAX_F0 = 800.0;
 constexpr float VOICED_CORRELATION = 0.5f;    // periodicity of a voiced frame
+constexpr float PITCH_PEAK_SHARE = 0.85f;     // the period: the first peak this near the best one
+constexpr int MIN_PITCH_FRAMES = 3;           // a syllable's pitch from at least this many frames
+constexpr double PITCH_STEP_SEMIS = 0.8;      // legato: a step of the pitch between steady stretches
+constexpr double STEADY_SEMIS = 0.7;          // a steady stretch stays within this
+constexpr int PITCH_STEP_FRAMES = 6;          // the stretches on both sides, 60 ms
 constexpr int BRIDGE_FRAMES = 5;              // a gap of up to 50 ms does not split a syllable (s, f are longer)
 constexpr int MIN_SYLLABLE_FRAMES = 6;        // a syllable is at least 60 ms long
 constexpr float TAIL_BELOW_PEAK_DB = 14.f;    // a piece this much below the loudest syllables is a tail
@@ -79,16 +84,19 @@ float percentile(std::vector<float> values, double p)
     return values[k];
 }
 
-//! the highest normalized autocorrelation in the voice range, 0..1
-float periodicity(const float* x, int n, int minLag, int maxLag)
+//! the highest normalized autocorrelation in the voice range, 0..1; pitchLag: the period in
+//! samples (the shortest lag nearly as periodic as the best, so that not an octave too low), 0 if none
+float periodicity(const float* x, int n, int minLag, int maxLag, double* pitchLag = nullptr)
 {
     std::vector<double> prefix(n + 1, 0.0);   // running sum of squares
     for (int i = 0; i < n; ++i) {
         prefix[i + 1] = prefix[i] + double(x[i]) * x[i];
     }
 
+    const int last = std::min(maxLag, n - 2);
+    std::vector<float> r(std::max(0, last + 2), 0.f);
     float best = 0.f;
-    for (int lag = minLag; lag <= maxLag && lag < n - 1; ++lag) {
+    for (int lag = minLag; lag <= last; ++lag) {
         double sum = 0.0;
         for (int i = 0; i + lag < n; ++i) {
             sum += double(x[i]) * x[i + lag];
@@ -98,7 +106,23 @@ float periodicity(const float* x, int n, int minLag, int maxLag)
         if (e1 <= 0.0 || e2 <= 0.0) {
             continue;
         }
-        best = std::max(best, static_cast<float>(sum / std::sqrt(e1 * e2)));
+        r[lag] = static_cast<float>(sum / std::sqrt(e1 * e2));
+        best = std::max(best, r[lag]);
+    }
+
+    if (pitchLag) {
+        *pitchLag = 0.0;
+        for (int lag = minLag + 1; lag < last && best >= VOICED_CORRELATION; ++lag) {
+            if (r[lag] >= PITCH_PEAK_SHARE * best && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) {
+                // the peak between the lags (parabola)
+                const double a = r[lag - 1];
+                const double b = r[lag];
+                const double c = r[lag + 1];
+                const double d = a - 2.0 * b + c;
+                *pitchLag = lag + (d < 0.0 ? 0.5 * (a - c) / d : 0.0);
+                break;
+            }
+        }
     }
     return best;
 }
@@ -310,6 +334,7 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
     const int minLag = std::max(2, static_cast<int>(sampleRate / MAX_F0));
     const int maxLag = static_cast<int>(sampleRate / MIN_F0);
     std::vector<char> sound(frameCount, 0);
+    std::vector<float> pitch(frameCount, 0.f);   // MIDI note of each voiced frame
     for (int f = 0; f < frameCount; ++f) {
         if (smooth[f] < thresholdDb) {
             continue;
@@ -323,7 +348,11 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
         for (int i = 0; i < window; ++i) {
             frame[i] = static_cast<float>(x[i] - mean);
         }
-        sound[f] = periodicity(frame.data(), window, minLag, maxLag) >= VOICED_CORRELATION;
+        double lag = 0.0;
+        sound[f] = periodicity(frame.data(), window, minLag, maxLag, &lag) >= VOICED_CORRELATION;
+        if (sound[f] && lag > 0.0) {
+            pitch[f] = static_cast<float>(69.0 + 12.0 * std::log2(sampleRate / lag / 440.0));
+        }
     }
 
     // Short gaps do not split a syllable
@@ -432,6 +461,44 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
                 run.dips.push_back({ i, depth + (coloured ? DIP_DB : 0.f), depth >= DIP_DB || (depth >= SOFT_DIP_DB && coloured) });
             }
         }
+
+        // Sung legato: a step of the pitch between two steady stretches
+        std::vector<double> step(frameCount, 0.0);
+        auto stretch = [&](int a, int b, double& median) {
+            std::vector<float> values;
+            for (int j = a; j < b; ++j) {
+                if (pitch[j] > 0.f) {
+                    values.push_back(pitch[j]);
+                }
+            }
+            if (static_cast<int>(values.size()) < (b - a) * 2 / 3) {
+                return false;
+            }
+            median = percentile(values, 0.5);
+            return percentile(values, 0.8) - percentile(values, 0.2) <= STEADY_SEMIS;
+        };
+        for (int i = start + PITCH_STEP_FRAMES; i + PITCH_STEP_FRAMES < end; ++i) {
+            double before = 0.0;
+            double after = 0.0;
+            if (stretch(i - PITCH_STEP_FRAMES, i, before) && stretch(i + 1, i + 1 + PITCH_STEP_FRAMES, after)) {
+                step[i] = std::abs(after - before);
+            }
+        }
+        for (int i = start + PITCH_STEP_FRAMES; i + PITCH_STEP_FRAMES < end; ++i) {
+            bool highest = step[i] >= PITCH_STEP_SEMIS;
+            for (int j = std::max(start, i - DIP_EDGE_FRAMES); highest && j <= std::min(end - 1, i + DIP_EDGE_FRAMES); ++j) {
+                highest = step[j] < step[i] || (step[j] == step[i] && j >= i);
+            }
+            if (highest) {
+#ifdef BONA_DEBUG
+                std::printf("    pitch step %.2f %.1f semitones\n", frameTime(i), step[i]);
+#endif
+                // never strong by itself: speech glides too; taken toward the number of names (and in the finer
+                // segmentation of a sung recording)
+                run.dips.push_back({ i, static_cast<float>(2.0 * step[i]), false });
+            }
+        }
+
         std::sort(run.dips.begin(), run.dips.end(), [](const Dip& a, const Dip& b) { return a.score > b.score; });
         run.onsets.push_back(start);
         runs.push_back(run);
@@ -485,6 +552,18 @@ std::vector<Syllable> mu::notation::bona::findSyllables(const std::vector<float>
                     for (int c = 0; c < MFCC_COUNT; ++c) {
                         s.vowel[c] += features.mfcc[i][c] / float(vb - va);
                     }
+                }
+
+                // the pitch of the vowel
+                std::vector<float> pitches;
+                for (int i = va; i < vb; ++i) {
+                    if (pitch[i] > 0.f) {
+                        pitches.push_back(pitch[i]);
+                    }
+                }
+                if (static_cast<int>(pitches.size()) >= MIN_PITCH_FRAMES) {
+                    s.pitch = percentile(pitches, 0.5);
+                    s.pitchSpread = percentile(pitches, 0.8) - percentile(pitches, 0.2);
                 }
 
                 // a hiss just before the voice (only before a run: inside it the voice goes on)
@@ -570,6 +649,11 @@ bool mu::notation::bona::isFricativeSyllable(const std::string& name)
 bool mu::notation::bona::isRestName(const std::string& name)
 {
     return name == REST_NAME;
+}
+
+bool mu::notation::bona::isHoldName(const std::string& name)
+{
+    return name == HOLD_NAME;
 }
 
 bool mu::notation::bona::trainModel(const std::vector<Syllable>& syllables, SyllableModel& model, std::string& message)
@@ -796,6 +880,8 @@ std::string plainWord(const std::string& word)
         char base = 0;
         if (c == 0xC4 && (d == 0xB0 || d == 0xB1)) {
             base = 'i';                                     // İ ı
+        } else if (c == 0xC4 && (d == 0x9E || d == 0x9F)) {
+            base = 'g';                                     // Ğ ğ
         } else if (c == 0xC5 && (d == 0x9E || d == 0x9F)) {
             base = 's';                                     // Ş ş
         } else if (c == 0xC3) {
@@ -809,6 +895,8 @@ std::string plainWord(const std::string& word)
                 base = 'i';                                 // Ì … ï
             } else if (d == 0x9C || d == 0xBC || (d >= 0x99 && d <= 0x9B) || (d >= 0xB9 && d <= 0xBB)) {
                 base = 'u';                                 // Ü ü ù ú û
+            } else if (d == 0x87 || d == 0xA7) {
+                base = 'c';                                 // Ç ç
             }
         }
         if (base) {
@@ -834,6 +922,8 @@ const std::vector<std::pair<std::string, std::string> >& nameSpellings()
         { "lah", "la" },
         { "ti", "si" }, { "sii", "si" },
         { "es", REST_NAME }, { "ez", REST_NAME }, { "sus", REST_NAME },
+        { "ki", HOLD_NAME }, { "iki", HOLD_NAME }, { "uc", HOLD_NAME }, { "us", HOLD_NAME }, { "dort", HOLD_NAME },
+        { "bes", HOLD_NAME }, { "alti", HOLD_NAME }, { "yedi", HOLD_NAME }, { "+", HOLD_NAME },
     };
     return spellings;
 }
@@ -905,12 +995,20 @@ std::vector<std::string> mu::notation::bona::namesFromText(const std::string& te
 
 std::string mu::notation::bona::namesToText(const std::vector<std::string>& names)
 {
+    static const std::vector<std::string> counts { "ki", "üç", "dört", "beş", "altı", "yedi" };
     std::string text;
+    size_t held = 0;
     for (const std::string& name : names) {
         if (!text.empty()) {
             text += ' ';
         }
-        text += name;
+        if (isHoldName(name)) {
+            text += counts[std::min(held, counts.size() - 1)];   // re ki üç
+            ++held;
+        } else {
+            text += name;
+            held = 0;
+        }
     }
     return text;
 }
@@ -958,13 +1056,26 @@ constexpr double REST_UNITS = 1.75;           // a silence this long (in units) 
 
 //! the onsets in whole units from a first unit, the unit following the singer; the rms error, in
 //! units (extra: the mean of the units more than one between two onsets)
+//! the usual note lengths in units (1 2 3 4 6 8 12 16: no 5, 7 …) nearest to a length
+int usualUnits(double units)
+{
+    static const int USUAL[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
+    int best = 1;
+    for (int n : USUAL) {
+        if (std::abs(units - n) < std::abs(units - best)) {
+            best = n;
+        }
+    }
+    return units > 16.0 ? static_cast<int>(std::lround(units)) : best;
+}
+
 double followUnits(const std::vector<double>& intervals, double unitSecs, std::vector<int>* units, double* extra = nullptr)
 {
     double unit = unitSecs;
     double sum = 0.0;
     int extraUnits = 0;
     for (double interval : intervals) {
-        const int n = std::max(1, static_cast<int>(std::lround(interval / unit)));
+        const int n = usualUnits(interval / unit);
         const double error = interval / unit - n;
         sum += error * error;
         extraUnits += n - 1;
@@ -1058,6 +1169,396 @@ std::vector<QuantizedNote> mu::notation::bona::quantizeFree(const std::vector<Sy
         }
     }
     return notes;
+}
+
+
+// Holds and solfège
+
+std::vector<QuantizedNote> mu::notation::bona::joinHolds(const std::vector<QuantizedNote>& notes,
+                                                         const std::vector<std::string>& names)
+{
+    std::vector<QuantizedNote> joined;
+    for (const QuantizedNote& n : notes) {
+        const bool hold = n.index >= 0 && static_cast<size_t>(n.index) < names.size() && isHoldName(names[n.index]);
+        if (hold && !joined.empty()) {
+            QuantizedNote& before = joined.back();
+            before.duration = std::max(before.duration, n.tick + n.duration - before.tick);   // the note goes on
+            continue;
+        }
+        joined.push_back(n);   // a count at the start: written as it is (a rest, see the writer)
+    }
+    return joined;
+}
+
+namespace {
+constexpr int DEGREE_KOMAS[7] = { 0, 9, 18, 22, 31, 40, 49 };   // do re mi fa sol la si in AEU komas
+constexpr double SEMIS_PER_KOMA = 12.0 / 53.0;
+constexpr double NEAR_SEMIS = 0.75;        // a note this near its written pitch fits
+constexpr double SUNG_FIT = 0.6;           // this share of the named notes fit: sung (solfège)
+constexpr int SUNG_MIN_NOTES = 4;
+constexpr double SUNG_STEADY = 0.5;        // and this share hold a steady pitch
+constexpr double ALTER_SEMIS = 0.6;        // this far from the donanım (after the local tuning): an accidental
+constexpr double MAX_ALTER_KOMAS = 6.5;    // farther: a wrong pitch or name, the donanım stays
+constexpr double SHORT_ALTER_SECS = 0.3;   // a shorter note (a fast run overshoots) …
+constexpr double SHORT_ALTER_SEMIS = 1.0;  // … needs this far for an accidental
+constexpr double ALTER_SPREAD = 0.75;      // an unsteady pitch gets no accidental
+constexpr int DRIFT_REACH = 3;             // the tuning of the singer, from the notes this near
+constexpr double STEADY_SPREAD = 0.6;      // the pitch of a sung syllable stays within this (semitones)
+constexpr int AEU_KOMAS[] = { -8, -5, -4, -1, 0, 1, 4, 5, 8 };
+
+double wrap12(double semis)
+{
+    double w = std::fmod(semis, 12.0);
+    if (w > 6.0) {
+        w -= 12.0;
+    } else if (w < -6.0) {
+        w += 12.0;
+    }
+    return w;
+}
+
+//! the pitch (MIDI, fractional) of a step with a koma shift
+double stepPitch(int step, int koma)
+{
+    const int octave = static_cast<int>(std::floor(step / 7.0));
+    const int degree = step - octave * 7;
+    return 12.0 * octave + (DEGREE_KOMAS[degree] + koma) * SEMIS_PER_KOMA;
+}
+
+double medianOf(std::vector<double> values)
+{
+    if (values.empty()) {
+        return 0.0;
+    }
+    const size_t k = values.size() / 2;
+    std::nth_element(values.begin(), values.begin() + k, values.end());
+    return values[k];
+}
+
+//! the AEU koma shift nearest to wanted, other than the donanım's; the natural is the most likely,
+//! a koma (±1) or a büyük mücennep (±8) needs the clearest pitch
+int nearestAlteration(double wantedKomas, int keyKoma)
+{
+    int best = keyKoma;
+    double bestDistance = 1e9;
+    for (int koma : AEU_KOMAS) {
+        const double likely = koma == 0 ? 0.0 : (std::abs(koma) == 1 || std::abs(koma) == 8) ? 1.5 : 0.5;
+        const double distance = std::abs(koma - wantedKomas) + likely;
+        if (koma != keyKoma && distance < bestDistance) {
+            bestDistance = distance;
+            best = koma;
+        }
+    }
+    return best;
+}
+}
+
+SolfegeReading mu::notation::bona::readSolfege(const std::vector<Syllable>& syllables, const std::vector<std::string>& names,
+                                               const std::vector<int>& keyKomas, int middleStep)
+{
+    SolfegeReading reading;
+    reading.pitches.assign(syllables.size(), SungPitch());
+    if (keyKomas.size() < 7) {
+        return reading;
+    }
+
+    // The notes with a name and a pitch
+    std::vector<size_t> named;
+    for (size_t i = 0; i < syllables.size(); ++i) {
+        if (syllables[i].pitch > 0.f && i < names.size() && syllableDegree(names[i]) >= 0) {
+            named.push_back(i);
+        }
+    }
+
+    std::vector<int> degrees(syllables.size(), -1);
+    for (size_t i : named) {
+        degrees[i] = syllableDegree(names[i]);
+    }
+
+    if (named.size() >= SUNG_MIN_NOTES) {
+        // With names: the tuning (ahenk) that brings most notes near their written pitch class
+        double bestOffset = 0.0;
+        double bestCost = 1e18;
+        for (double offset = 0.0; offset < 12.0; offset += 0.02) {
+            double cost = 0.0;
+            for (size_t i : named) {
+                const double expected = (DEGREE_KOMAS[degrees[i]] + keyKomas[degrees[i]]) * SEMIS_PER_KOMA;
+                cost += std::min(std::abs(wrap12(syllables[i].pitch - expected - offset)), 1.5);
+            }
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestOffset = offset;
+            }
+        }
+        int near = 0;
+        int steady = 0;
+        for (size_t i : named) {
+            const double expected = (DEGREE_KOMAS[degrees[i]] + keyKomas[degrees[i]]) * SEMIS_PER_KOMA;
+            near += std::abs(wrap12(syllables[i].pitch - expected - bestOffset)) < NEAR_SEMIS;
+            steady += syllables[i].pitchSpread <= STEADY_SPREAD;
+        }
+        reading.fit = double(near) / named.size();
+        // sung: the pitches follow the names, and the syllables hold their pitch (sung 83%, said
+        // at most 41% in the recordings tried)
+        reading.sung = reading.fit >= SUNG_FIT && steady >= SUNG_STEADY * named.size();
+        reading.tuningSemis = bestOffset;
+    } else {
+        // Without names: sung if the syllables hold steady pitches; the pitch is the written one
+        // (but for the octave), the nearest perde of the donanım
+        std::vector<size_t> pitched;
+        int steady = 0;
+        for (size_t i = 0; i < syllables.size(); ++i) {
+            if (syllables[i].pitch > 0.f && !(i < names.size() && (isRestName(names[i]) || isHoldName(names[i])))) {
+                pitched.push_back(i);
+                steady += syllables[i].pitchSpread <= STEADY_SPREAD;
+            }
+        }
+        if (pitched.size() < SUNG_MIN_NOTES || steady < SUNG_FIT * pitched.size()) {
+            return reading;
+        }
+        double bestOffset = 0.0;
+        double bestCost = 1e18;
+        for (double offset = -0.5; offset <= 0.5; offset += 0.02) {
+            double cost = 0.0;
+            for (size_t i : pitched) {
+                double nearest = 1e9;
+                for (int d = 0; d < 7; ++d) {
+                    const double expected = (DEGREE_KOMAS[d] + keyKomas[d]) * SEMIS_PER_KOMA;
+                    nearest = std::min(nearest, std::abs(wrap12(syllables[i].pitch - expected - offset)));
+                }
+                cost += nearest;
+            }
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestOffset = offset;
+            }
+        }
+        for (size_t i : pitched) {
+            int bestDegree = 0;
+            double nearest = 1e9;
+            for (int d = 0; d < 7; ++d) {
+                const double expected = (DEGREE_KOMAS[d] + keyKomas[d]) * SEMIS_PER_KOMA;
+                const double distance = std::abs(wrap12(syllables[i].pitch - expected - bestOffset));
+                if (distance < nearest) {
+                    nearest = distance;
+                    bestDegree = d;
+                }
+            }
+            degrees[i] = bestDegree;
+            named.push_back(i);
+        }
+        std::sort(named.begin(), named.end());
+        reading.sung = true;
+        reading.fit = 1.0;
+        reading.tuningSemis = bestOffset;
+    }
+
+    if (!reading.sung) {
+        return reading;
+    }
+
+    // The octave of the tuning: the melody around the middle line of the staff (a man sings an
+    // octave lower than written, the notes stay on the staff)
+    const double middlePitch = stepPitch(middleStep, 0);
+    std::vector<double> sungMinusTuning;
+    for (size_t i : named) {
+        sungMinusTuning.push_back(syllables[i].pitch - reading.tuningSemis);
+    }
+    const double octaves = std::round((medianOf(sungMinusTuning) - middlePitch) / 12.0);
+    reading.tuningSemis += 12.0 * octaves;
+
+    // Each note: its octave, and its distance from the written pitch
+    std::vector<double> residual(syllables.size(), 0.0);
+    for (size_t i : named) {
+        const int degree = degrees[i];
+        const double written = syllables[i].pitch - reading.tuningSemis;
+        const double pitchClass = (DEGREE_KOMAS[degree] + keyKomas[degree]) * SEMIS_PER_KOMA;
+        const int octave = static_cast<int>(std::lround((written - pitchClass) / 12.0));
+        reading.pitches[i].step = octave * 7 + degree;
+        reading.pitches[i].koma = keyKomas[degree];
+        residual[i] = written - (12.0 * octave + pitchClass);
+    }
+
+    // Accidentals: far from the donanım against the tuning of the notes around (a singer drifts)
+    for (size_t k = 0; k < named.size(); ++k) {
+        const size_t i = named[k];
+        std::vector<double> around;
+        for (size_t j = (k >= DRIFT_REACH ? k - DRIFT_REACH : 0); j < std::min(named.size(), k + DRIFT_REACH + 1); ++j) {
+            around.push_back(residual[named[j]]);
+        }
+        const double off = residual[i] - medianOf(around);
+        const double offKomas = off / SEMIS_PER_KOMA;
+        reading.pitches[i].offSemis = off;
+        const bool shortNote = syllables[i].end - syllables[i].onset < SHORT_ALTER_SECS;
+        const bool clear = std::abs(off) >= (shortNote ? SHORT_ALTER_SEMIS : ALTER_SEMIS)
+                           && std::abs(offKomas) <= MAX_ALTER_KOMAS && syllables[i].pitchSpread <= ALTER_SPREAD;
+        if (clear) {
+            const int degree = degrees[i];
+            reading.pitches[i].koma = nearestAlteration(keyKomas[degree] + offKomas, keyKomas[degree]);
+        }
+    }
+    return reading;
+}
+
+
+// Names on the syllables
+
+namespace {
+constexpr double OVER_SEGMENT = 1.3;       // the finer segmentation for the alignment: this many syllables per name
+constexpr int MAX_GROUP = 4;               // a name takes at most this many pieces
+constexpr double PIECE_COST = 0.4;         // each piece more in a name
+constexpr double EDGE_SKIP_COST = 1.2;     // a piece before the first name or after the last (a breath, a noise)
+constexpr double UNKNOWN_PITCH_COST = 1.0;
+constexpr double REST_COST = 0.6;
+constexpr double MAX_PITCH_COST = 3.0;
+constexpr double NATURAL_COST = 0.5;       // a name sung natural against the donanım
+constexpr double ACCIDENTAL_COST = 0.8;    // with another accidental
+
+//! the pitch of a group of pieces: that of its longest piece with a pitch
+int mainPiece(const std::vector<Syllable>& pieces, size_t first, size_t count)
+{
+    int best = -1;
+    for (size_t k = first; k < first + count; ++k) {
+        if (pieces[k].pitch > 0.f && (best < 0 || pieces[k].end - pieces[k].onset > pieces[best].end - pieces[best].onset)) {
+            best = static_cast<int>(k);
+        }
+    }
+    return best;
+}
+}
+
+std::vector<Syllable> mu::notation::bona::alignByPitch(const std::vector<Syllable>& pieces, const std::vector<std::string>& names,
+                                                       const std::vector<int>& keyKomas, double tuningSemis)
+{
+    const size_t S = pieces.size();
+    const size_t N = names.size();
+    if (N == 0 || S < N || keyKomas.size() < 7) {
+        return {};
+    }
+
+    auto groupCost = [&](size_t first, size_t count, size_t name) {
+        const int main = mainPiece(pieces, first, count);
+        const double pitch = main >= 0 ? pieces[main].pitch : 0.0;
+        double cost = PIECE_COST * (count - 1);
+        for (size_t k = first; k < first + count; ++k) {
+            if (static_cast<int>(k) != main && pieces[k].pitch > 0.f && pitch > 0.0) {
+                cost += 0.5 * std::min(std::abs(wrap12(pieces[k].pitch - pitch)), 2.0);   // pieces of other pitches
+            }
+        }
+        const std::string& n = names[name];
+        const int degree = syllableDegree(n);
+        if (degree >= 0) {
+            // the perde of the donanım, or another (an accidental: fa natural in Hicaz) at a small cost
+            double best = UNKNOWN_PITCH_COST;
+            if (pitch > 0.0) {
+                best = MAX_PITCH_COST;
+                for (int koma : AEU_KOMAS) {
+                    const double expected = tuningSemis + (DEGREE_KOMAS[degree] + koma) * SEMIS_PER_KOMA;
+                    const double other = koma == keyKomas[degree] ? 0.0 : (koma == 0 ? NATURAL_COST : ACCIDENTAL_COST);
+                    best = std::min(best, std::abs(wrap12(pitch - expected)) + other);
+                }
+            }
+            cost += best;
+        } else if (isHoldName(n)) {
+            const double before = first > 0 ? pieces[first - 1].pitch : 0.0;   // the note goes on: its pitch
+            cost += pitch > 0.0 && before > 0.0 ? std::min(std::abs(wrap12(pitch - before)), MAX_PITCH_COST) : UNKNOWN_PITCH_COST;
+        } else if (isRestName(n)) {
+            cost += REST_COST;
+        } else {
+            cost += UNKNOWN_PITCH_COST;
+        }
+        return cost;
+    };
+
+    // dp[i][j]: the first i pieces on the first j names
+    const double INF = 1e18;
+    std::vector<std::vector<double> > dp(S + 1, std::vector<double>(N + 1, INF));
+    std::vector<std::vector<int> > from(S + 1, std::vector<int>(N + 1, 0));   // pieces of the last step; 0: a skipped piece
+    dp[0][0] = 0.0;
+    for (size_t i = 0; i <= S; ++i) {
+        for (size_t j = 0; j <= N; ++j) {
+            if (dp[i][j] >= INF) {
+                continue;
+            }
+            if (i < S && (j == 0 || j == N) && dp[i][j] + EDGE_SKIP_COST < dp[i + 1][j]) {
+                dp[i + 1][j] = dp[i][j] + EDGE_SKIP_COST;
+                from[i + 1][j] = 0;
+            }
+            if (j == N) {
+                continue;
+            }
+            for (size_t g = 1; g <= static_cast<size_t>(MAX_GROUP) && i + g <= S; ++g) {
+                const double cost = dp[i][j] + groupCost(i, g, j);
+                if (cost < dp[i + g][j + 1]) {
+                    dp[i + g][j + 1] = cost;
+                    from[i + g][j + 1] = static_cast<int>(g);
+                }
+            }
+        }
+    }
+    if (dp[S][N] >= INF) {
+        return {};
+    }
+
+    // Back: the groups of pieces, one syllable per name
+    std::vector<Syllable> result(N);
+    size_t i = S;
+    size_t j = N;
+    while (i > 0) {
+        const int g = from[i][j];
+        if (g == 0) {
+            --i;
+            continue;
+        }
+        const size_t first = i - g;
+        Syllable s = pieces[first];
+        s.end = pieces[i - 1].end;
+        const int main = mainPiece(pieces, first, g);
+        if (main >= 0) {
+            s.pitch = pieces[main].pitch;
+            s.pitchSpread = pieces[main].pitchSpread;
+            s.vowel = pieces[main].vowel;
+        }
+        for (size_t k = first; k < i; ++k) {
+            s.peakDb = std::max(s.peakDb, pieces[k].peakDb);
+        }
+        result[j - 1] = s;
+        i = first;
+        --j;
+    }
+    return result;
+}
+
+std::vector<Syllable> mu::notation::bona::syllablesOfNames(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info,
+                                                           double minSpacingSecs, const std::vector<std::string>& names,
+                                                           const std::vector<int>& keyKomas, int middleStep, SolfegeReading* reading)
+{
+    std::vector<Syllable> syllables = findSyllables(samples, sampleRate, info, minSpacingSecs, static_cast<int>(names.size()));
+    if (!names.empty()) {
+        fitSyllables(syllables, names.size());
+    }
+    SolfegeReading first = readSolfege(syllables, names, keyKomas, middleStep);
+
+    // Sung with names: a finer segmentation, the names put on it by their pitches
+    if (first.sung && !names.empty()) {
+        std::vector<Syllable> pieces = findSyllables(samples, sampleRate, nullptr, minSpacingSecs,
+                                                     static_cast<int>(std::ceil(names.size() * OVER_SEGMENT)));
+        if (pieces.size() < names.size()) {
+            fitSyllables(pieces, names.size());
+        }
+        std::vector<Syllable> aligned = alignByPitch(pieces, names, keyKomas, first.tuningSemis);
+        if (aligned.size() == names.size()) {
+            SolfegeReading second = readSolfege(aligned, names, keyKomas, middleStep);
+            if (second.sung && second.fit >= first.fit) {
+                syllables = aligned;
+                first = second;
+            }
+        }
+    }
+    if (reading) {
+        *reading = first;
+    }
+    return syllables;
 }
 
 bool mu::notation::bona::writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate)

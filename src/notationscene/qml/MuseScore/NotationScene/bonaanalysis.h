@@ -10,6 +10,9 @@
  * said without a pause is three syllables.
  * Names: the vowel (o, e, i, a) is the nearest taught example by sound colour; s and f are known
  * by the hiss before the voice (sol, si, fa against do, mi, la).
+ * Solfège: the pitch of each syllable (autocorrelation, the median of its vowel). When the
+ * pitches follow the names, the reading was sung: the octave and the accidentals come from the
+ * voice (readSolfege).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as
@@ -37,6 +40,8 @@ struct Syllable {
     float peakDb = 0.f;          // loudest frame
     std::vector<float> vowel;    // mean MFCC of the middle half (the vowel)
     int fricationFrames = 0;     // 10 ms frames of hiss (s, f) just before the voice
+    float pitch = 0.f;           // MIDI note (fractional) of the vowel, 0 if not voiced enough
+    float pitchSpread = 0.f;     // semitones between the 20% and 80% pitch of the vowel (sung: small)
 };
 
 struct AnalysisInfo {
@@ -60,6 +65,9 @@ bool isFricativeSyllable(const std::string& name); // sol, si, fa: a hiss before
 //! "es" (also "sus"): said in the rhythm of the names, a rest as long as the note would be
 constexpr const char* REST_NAME = "es";
 bool isRestName(const std::string& name);
+//! "ki" (iki), "üç", "dört", "beş": counted in the rhythm, the note before goes on
+constexpr const char* HOLD_NAME = "+";
+bool isHoldName(const std::string& name);
 
 struct SyllableTemplate {
     std::string name;
@@ -81,7 +89,7 @@ bool parseModel(const std::string& text, SyllableModel& model);
 // Names from the speech recognition (Whisper)
 
 //! the syllable names in a text: "To do re, mi fa." -> do do re mi fa ("to" is do, "dore" is
-//! do re; "es", "sus" a rest); words that are not names are left out
+//! do re; "es", "sus" a rest; "ki", "üç" … the note goes on); words that are not names are left out
 std::vector<std::string> namesFromText(const std::string& text);
 std::string namesToText(const std::vector<std::string>& names);   // "do re mi"
 
@@ -117,6 +125,41 @@ int unitNoteValue(double unitSecs);
 //! the notes of a recording without a click: whole units from each onset to the next, the unit
 //! following a singer who slowly speeds up or slows down
 std::vector<QuantizedNote> quantizeFree(const std::vector<Syllable>& syllables, double unitSecs, int unitTicks);
+
+//! the counts ("ki", "üç": HOLD_NAME) joined to the note before them
+std::vector<QuantizedNote> joinHolds(const std::vector<QuantizedNote>& notes, const std::vector<std::string>& names);
+
+// Solfège (sung on the pitches)
+
+struct SungPitch {
+    int step = -1;          // diatonic step: octave * 7 + degree (C4 = 35); -1: no pitch
+    int koma = 0;           // AEU koma shift of the perde (0, ±1, ±4, ±5, ±8)
+    double offSemis = 0.0;  // sung against written (after the tuning), for checking
+};
+
+struct SolfegeReading {
+    bool sung = false;          // the pitches follow the names: solfège, not bona
+    double tuningSemis = 0.0;   // sung − written (ahenk, tuning, octave)
+    double fit = 0.0;           // share of the named notes near their written pitch
+    std::vector<SungPitch> pitches;   // one per syllable
+};
+
+//! keyKomas: the donanım, koma shift of do … si; middleStep: the middle line of the staff (the
+//! octave of the tuning puts the melody around it). Without names: sung if the syllables hold
+//! steady pitches, each the nearest perde of the donanım.
+SolfegeReading readSolfege(const std::vector<Syllable>& syllables, const std::vector<std::string>& names,
+                           const std::vector<int>& keyKomas, int middleStep);
+
+//! the names put on the pieces (a finer segmentation, at least as many) by their pitches: each
+//! name takes one or a few pieces in order; empty if it cannot
+std::vector<Syllable> alignByPitch(const std::vector<Syllable>& pieces, const std::vector<std::string>& names,
+                                   const std::vector<int>& keyKomas, double tuningSemis);
+
+//! the syllables of a recording for the names heard (as many); when it was sung (the pitches
+//! follow the names) the names are aligned again by their pitches. reading: the solfège reading
+std::vector<Syllable> syllablesOfNames(const std::vector<float>& samples, int sampleRate, AnalysisInfo* info, double minSpacingSecs,
+                                       const std::vector<std::string>& names, const std::vector<int>& keyKomas, int middleStep,
+                                       SolfegeReading* reading);
 
 //! 16-bit mono WAV, for checking a recording afterwards
 bool writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate);
