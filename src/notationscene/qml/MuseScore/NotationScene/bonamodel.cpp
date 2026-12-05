@@ -40,12 +40,15 @@
 #include "engraving/dom/makamdata.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/instrument.h"
+#include "engraving/dom/part.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/tempo.h"
 #include "engraving/dom/utils.h"
+#include "engraving/style/style.h"
 #include "engraving/types/constants.h"
 #include "engraving/editing/makamtuner.h"
 
@@ -1113,7 +1116,16 @@ void BonaModel::analyzeAndWrite()
     // without its donanım) goes into the donanım, at the start of the measure
     QString keyText;
     const Measure* startMeasure = score->tick2measure(start);
-    if (reading.sung && reading.komas.size() == 7 && startMeasure && startMeasure->tick() == start) {
+    Staff* writeStaff = score->staff(m_staffIdx);
+    const Interval transposition = writeStaff && writeStaff->part() ? writeStaff->part()->instrument(start)->transpose() : Interval();
+    const bool writtenAsSounding = transposition.chromatic == 0 || score->style().styleB(Sid::concertPitch);
+    QString keyLog = QString("donanim: dizekte %1 %2 %3 %4 %5 %6 %7, aktarim %8 yarim ses, konser perdesi %9")
+                     .arg(keyKomas[0]).arg(keyKomas[1]).arg(keyKomas[2]).arg(keyKomas[3]).arg(keyKomas[4]).arg(keyKomas[5])
+                     .arg(keyKomas[6]).arg(transposition.chromatic).arg(score->style().styleB(Sid::concertPitch) ? "acik" : "kapali");
+    // not while it is still recognized (written again and again), not on a transposing staff
+    // (MuseScore adds the instrument's own key to it)
+    if (m_analysisEndSecs <= 0.0 && writeStaff && writtenAsSounding
+        && reading.sung && reading.komas.size() == 7 && startMeasure && startMeasure->tick() == start) {
         std::vector<int> newKey = keyKomas;
         for (int d = 0; d < 7; ++d) {
             int all = 0;
@@ -1143,12 +1155,29 @@ void BonaModel::analyzeAndWrite()
                     donanim.acc.push_back({ letter, newKey[d] });
                 }
             }
-            score->undoChangeKeySig(score->staff(m_staffIdx), start, makam::donanimKeySigEvent(donanim));
-            // the notes against the donanım as the staff reads it (a transposing instrument
-            // writes another one)
-            keyKomas = makam::keySigKomas(score->staff(m_staffIdx)->keySigEvent(start));
-            keyKomas.resize(7, 0);
-            keyText = QString(" Sesinizdeki perdeler donanıma yazıldı.");
+            const KeySigEvent oldKey = writeStaff->keySigEvent(start);
+            score->undoChangeKeySig(writeStaff, start, makam::donanimKeySigEvent(donanim));
+            // checked: the staff must read exactly this donanım, else the old one goes back and the
+            // notes get accidentals
+            std::vector<int> readKey = makam::keySigKomas(writeStaff->keySigEvent(start));
+            readKey.resize(7, 0);
+            keyLog += QString(", yazilmak istenen %1 %2 %3 %4 %5 %6 %7, okunan %8 %9 %10 %11 %12 %13 %14")
+                      .arg(newKey[0]).arg(newKey[1]).arg(newKey[2]).arg(newKey[3]).arg(newKey[4]).arg(newKey[5]).arg(newKey[6])
+                      .arg(readKey[0]).arg(readKey[1]).arg(readKey[2]).arg(readKey[3]).arg(readKey[4]).arg(readKey[5]).arg(readKey[6]);
+            if (readKey == newKey) {
+                keyKomas = newKey;
+                keyText = QString(" Sesinizdeki perdeler donanıma yazıldı.");
+            } else {
+                score->undoChangeKeySig(writeStaff, start, oldKey);
+                keyLog += ", uymadi: eski donanim geri kondu";
+            }
+        }
+    }
+
+    {
+        QFile logFile(tempPath("makam-bona-son.txt"));
+        if (logFile.open(QIODevice::Append | QIODevice::Text)) {
+            QTextStream(&logFile) << keyLog << "\n";
         }
     }
 
