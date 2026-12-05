@@ -567,6 +567,11 @@ bool mu::notation::bona::isFricativeSyllable(const std::string& name)
     return name == "sol" || name == "si" || name == "fa";
 }
 
+bool mu::notation::bona::isRestName(const std::string& name)
+{
+    return name == REST_NAME;
+}
+
 bool mu::notation::bona::trainModel(const std::vector<Syllable>& syllables, SyllableModel& model, std::string& message)
 {
     const std::vector<std::string>& names = syllableNames();
@@ -828,6 +833,7 @@ const std::vector<std::pair<std::string, std::string> >& nameSpellings()
         { "so", "sol" }, { "sole", "sol" }, { "soul", "sol" }, { "sool", "sol" },
         { "lah", "la" },
         { "ti", "si" }, { "sii", "si" },
+        { "es", REST_NAME }, { "ez", REST_NAME }, { "sus", REST_NAME },
     };
     return spellings;
 }

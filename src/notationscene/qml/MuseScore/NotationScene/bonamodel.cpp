@@ -97,7 +97,9 @@ bool putNoteRest(mu::engraving::Score* score, mu::engraving::track_idx_t track, 
         }
     }
 
-    score->setNoteRest(segment, track, nval, duration, DirectionV::AUTO, false, {}, true /*rhythmic*/);
+    // not rhythmic: a quarter stays a quarter inside the beat groups of the usul (5/8 2+3), it is
+    // not split into tied eighths; over a barline it is still tied
+    score->setNoteRest(segment, track, nval, duration, DirectionV::AUTO, false, {}, false /*rhythmic*/);
     return true;
 }
 
@@ -952,7 +954,7 @@ void BonaModel::analyzeAndWrite()
         // one near the middle of the staff)
         const std::string& name = names[n.index];
         const int degree = bona::syllableDegree(name);
-        int step = LA_STEP;
+        int step = bona::isRestName(name) ? -1 : LA_STEP;   // "es": a rest of its length
         if (degree >= 0) {
             const int reference = previousStep >= 0
                                   ? previousStep

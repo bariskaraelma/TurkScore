@@ -57,6 +57,10 @@ const std::vector<std::string>& syllableNames();   // do re mi fa sol la si: the
 int syllableDegree(const std::string& name);       // do 0 … si 6, -1 if unknown
 bool isFricativeSyllable(const std::string& name); // sol, si, fa: a hiss before the vowel
 
+//! "es" (also "sus"): said in the rhythm of the names, a rest as long as the note would be
+constexpr const char* REST_NAME = "es";
+bool isRestName(const std::string& name);
+
 struct SyllableTemplate {
     std::string name;
     std::vector<float> vowel;
@@ -77,7 +81,7 @@ bool parseModel(const std::string& text, SyllableModel& model);
 // Names from the speech recognition (Whisper)
 
 //! the syllable names in a text: "To do re, mi fa." -> do do re mi fa ("to" is do, "dore" is
-//! do re); words that are not names are left out
+//! do re; "es", "sus" a rest); words that are not names are left out
 std::vector<std::string> namesFromText(const std::string& text);
 std::string namesToText(const std::vector<std::string>& names);   // "do re mi"
 
