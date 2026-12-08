@@ -138,6 +138,7 @@ private:
 
     void startEditSelectedElement(const muse::actions::ActionData& args);
     void startEditSelectedText(const muse::actions::ActionData& args);
+    bool stepDuyumMark(MoveDirection direction);   // Makam
 
     void addMeasures(const muse::actions::ActionData& actionData, AddBoxesTarget target);
     void addBoxes(BoxType boxType, int count, AddBoxesTarget target);

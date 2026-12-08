@@ -305,6 +305,8 @@ private:
     QTimer m_enableAutoScrollTimer;
 
     PopupModelType m_currentElementPopupType = PopupModelType::TYPE_UNDEFINED;
+    // Makam: the popup type for an element type; a selected duyum mark (a fingering) has its own
+    PopupModelType popupTypeFor(const ElementType& elementType) const;
     bool m_isContextMenuOpen = false;
 
     muse::RectF m_shadowNoteRect;

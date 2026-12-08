@@ -57,7 +57,8 @@ public:
         TYPE_DYNAMIC,
         TYPE_TEXT,
         TYPE_PARTIAL_TIE,
-        TYPE_SHADOW_NOTE
+        TYPE_SHADOW_NOTE,
+        TYPE_DUYUM          // Makam: a duyum mark (a fingering "+5", "0~−4")
     };
     Q_ENUM(PopupModelType)
 
@@ -69,6 +70,8 @@ public:
     static bool hasElementEditPopup(const engraving::EngravingItem* element);
     static bool hasTextStylePopup(const engraving::EngravingItem* element);
     static PopupModelType modelTypeFromElement(const engraving::ElementType& elementType);
+    // Makam: the popup of an item; a duyum mark gets TYPE_DUYUM, the rest by their type
+    static PopupModelType modelTypeOfItem(const engraving::EngravingItem* element);
 
     Q_INVOKABLE virtual void init();
 

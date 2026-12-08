@@ -630,11 +630,22 @@ void AbstractNotationPaintView::hideContextMenu()
     }
 }
 
+PopupModelType AbstractNotationPaintView::popupTypeFor(const ElementType& elementType) const
+{
+    if (elementType == ElementType::FINGERING && m_notation) {
+        const engraving::EngravingItem* selected = m_notation->interaction()->selection()->element();
+        if (selected && selected->type() == elementType) {
+            return AbstractElementPopupModel::modelTypeOfItem(selected);
+        }
+    }
+    return AbstractElementPopupModel::modelTypeFromElement(elementType);
+}
+
 void AbstractNotationPaintView::showElementPopup(const ElementType& elementType)
 {
     TRACEFUNC;
 
-    const PopupModelType modelType = AbstractElementPopupModel::modelTypeFromElement(elementType);
+    const PopupModelType modelType = popupTypeFor(elementType);
     if (m_currentElementPopupType == modelType) {
         // Don't do anything if a popup of this type is already open...
         return;
@@ -648,7 +659,7 @@ void AbstractNotationPaintView::hideElementPopup(const ElementType& elementType)
 {
     TRACEFUNC;
 
-    hideElementPopup(AbstractElementPopupModel::modelTypeFromElement(elementType));
+    hideElementPopup(popupTypeFor(elementType));
 }
 
 void AbstractNotationPaintView::hideElementPopup(PopupModelType modelType)
@@ -679,7 +690,7 @@ void AbstractNotationPaintView::toggleElementPopup(const ElementType& elementTyp
 
 bool AbstractNotationPaintView::elementPopupIsOpen(const ElementType& elementType) const
 {
-    const PopupModelType modelType = AbstractElementPopupModel::modelTypeFromElement(elementType);
+    const PopupModelType modelType = popupTypeFor(elementType);
     return m_currentElementPopupType == modelType;
 }
 

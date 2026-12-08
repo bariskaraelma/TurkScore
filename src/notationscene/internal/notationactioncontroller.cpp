@@ -26,6 +26,7 @@
 
 #include "engraving/dom/masterscore.h"
 #include "engraving/editing/editahenk.h"
+#include "engraving/editing/makamtuner.h"   // Makam: duyum marks
 #include "engraving/dom/note.h"
 #include "engraving/dom/text.h"
 #include "engraving/dom/sig.h"
@@ -1164,6 +1165,8 @@ void NotationActionController::move(MoveDirection direction, bool quickly)
     case MoveDirection::Down:
         if (!quickly && selectedElement && selectedElement->isLyrics()) {
             interaction->moveLyrics(direction);
+        } else if (!quickly && stepDuyumMark(direction)) {
+            // Makam: ↑/↓ on a duyum mark change its value by one mandal (a glide mark: its end)
         } else if (selectedElement && (selectedElement->isTextBase() || selectedElement->isArticulationFamily())) {
             interaction->nudge(direction, quickly);
         } else if (selectedElement && selectedElement->hasGrips() && interaction->isGripEditStarted()) {
@@ -1722,6 +1725,31 @@ void NotationActionController::startEditSelectedElement(const ActionData& args)
     } else {
         interaction->startEditElement(element);
     }
+}
+
+// Makam: ↑/↓ on a selected duyum mark: its value one mandal up or down (a glide mark: its end)
+bool NotationActionController::stepDuyumMark(MoveDirection direction)
+{
+    INotationPtr notation = currentNotation();
+    if (!notation) {
+        return false;
+    }
+    mu::engraving::EngravingItem* item = notation->interaction()->selection()->element();
+    std::optional<mu::engraving::makam::DuyumMark> mark = mu::engraving::makam::duyumMark(item);
+    if (!mark) {
+        return false;
+    }
+    const int delta = direction == MoveDirection::Up ? 1 : -1;
+    if (mark->to) {
+        *mark->to += delta;
+    } else {
+        mark->from += delta;
+    }
+    notation->undoStack()->prepareChanges(muse::TranslatableString("undoableAction", "Edit duyum"));
+    mu::engraving::makam::setDuyumMark(item, *mark);
+    notation->undoStack()->commitChanges();
+    notation->notationChanged().notify();
+    return true;
 }
 
 void NotationActionController::startEditSelectedText(const ActionData& args)

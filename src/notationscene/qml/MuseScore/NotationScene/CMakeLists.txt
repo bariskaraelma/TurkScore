@@ -54,6 +54,8 @@ qt_add_qml_module(notationscene_qml
         makamtoolsmodel.h
         elementpopups/caposettingsmodel.cpp
         elementpopups/caposettingsmodel.h
+        elementpopups/duyumpopupmodel.cpp
+        elementpopups/duyumpopupmodel.h
         elementpopups/dynamicpopupmodel.cpp
         elementpopups/dynamicpopupmodel.h
         elementpopups/harppedalpopupmodel.cpp
@@ -176,6 +178,7 @@ qt_add_qml_module(notationscene_qml
         MakamTuningDialog.qml
         BonaDialog.qml
         elementpopups/CapoPopup.qml
+        elementpopups/DuyumPopup.qml
         elementpopups/DynamicPopup.qml
         elementpopups/ElementPopupLoader.qml
         elementpopups/HarpPedalPopup.qml
@@ -317,6 +320,8 @@ set_source_files_properties(makamtuningmodel.cpp PROPERTIES SKIP_UNITY_BUILD_INC
 set_source_files_properties(bonaanalysis.cpp bonamodel.cpp bonarecorder.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 # Makam: the Finale-like tool bar
 set_source_files_properties(makamtoolsmodel.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+# Makam: the small number popup of a duyum mark
+set_source_files_properties(elementpopups/duyumpopupmodel.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 target_include_directories(notationscene_qml PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/miniaudio)
 
 target_link_libraries(notationscene_qml PRIVATE

@@ -27,6 +27,8 @@
 #include "elementpopups/partialtiepopupmodel.h"
 #include "elementpopups/shadownotepopupmodel.h"
 
+#include "engraving/editing/makamtuner.h"
+
 #include "log.h"
 
 using namespace mu::notation;
@@ -78,6 +80,7 @@ static const QHash<PopupModelType, mu::engraving::ElementTypeSet> POPUP_DEPENDEN
         mu::engraving::ElementType::TEMPO_TEXT,
         mu::engraving::ElementType::PLAY_COUNT_TEXT } },
     { PopupModelType::TYPE_PARTIAL_TIE, { mu::engraving::ElementType::PARTIAL_TIE_SEGMENT, mu::engraving::ElementType::TIE_SEGMENT } },
+    { PopupModelType::TYPE_DUYUM, { mu::engraving::ElementType::FINGERING } },   // Makam
 };
 
 AbstractElementPopupModel::AbstractElementPopupModel(PopupModelType modelType, QObject* parent)
@@ -101,7 +104,7 @@ bool AbstractElementPopupModel::hasElementEditPopup(const EngravingItem* element
         return false;
     }
 
-    const PopupModelType modelType = modelTypeFromElement(element->type());
+    const PopupModelType modelType = modelTypeOfItem(element);
     if (modelType == PopupModelType::TYPE_UNDEFINED) {
         return false;
     }
@@ -127,8 +130,19 @@ bool AbstractElementPopupModel::hasTextStylePopup(const EngravingItem* element)
         return false;
     }
 
-    const PopupModelType modelType = modelTypeFromElement(element->type());
+    const PopupModelType modelType = modelTypeOfItem(element);
     return modelType == PopupModelType::TYPE_TEXT;
+}
+
+PopupModelType AbstractElementPopupModel::modelTypeOfItem(const EngravingItem* element)
+{
+    if (!element) {
+        return PopupModelType::TYPE_UNDEFINED;
+    }
+    if (mu::engraving::makam::duyumMark(element)) {
+        return PopupModelType::TYPE_DUYUM;
+    }
+    return modelTypeFromElement(element->type());
 }
 
 PopupModelType AbstractElementPopupModel::modelTypeFromElement(const engraving::ElementType& elementType)

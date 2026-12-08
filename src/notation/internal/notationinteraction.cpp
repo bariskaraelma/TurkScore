@@ -4560,12 +4560,16 @@ bool NotationInteraction::isTextEditingStarted() const
 
 bool NotationInteraction::textEditingAllowed(const EngravingItem* element) const
 {
+    // Makam: a duyum mark is not edited as text; its small number popup opens instead
+    if (mu::engraving::makam::duyumMark(element)) {
+        return false;
+    }
     return element && element->isEditable() && (element->isTextBase() || element->isTBox());
 }
 
 void NotationInteraction::startEditText(EngravingItem* element, const PointF& cursorPos)
 {
-    if (!element) {
+    if (!element || mu::engraving::makam::duyumMark(element)) {   // Makam: see textEditingAllowed
         return;
     }
 

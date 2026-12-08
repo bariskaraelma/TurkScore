@@ -68,6 +68,9 @@ std::optional<DuyumMark> noteDuyumMark(const Note* note);
 std::optional<int> duyumMandal(const EngravingItem* item);
 // "+5", "−2", "±0", "0~−4"
 QString duyumText(const DuyumMark& mark);
+// Writes a duyum mark's value(s) into the item (a duyum mark), each kept in −DUYUM_MAX … +DUYUM_MAX.
+// Undoable; the caller opens and closes the command.
+void setDuyumMark(EngravingItem* item, const DuyumMark& mark);
 
 // What a note sounds now, in mandal from the natural of its written note (Segah of Uşşak −3,
 // Eviç +5): from its tuning and accidental, as tuneScore left them

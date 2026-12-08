@@ -189,7 +189,7 @@ const std::vector<MakamDef>& makamlar()
           "C0", 73.1 },
         { "mahur", "Mahur",
           { "mahur" },
-          { { "F5", { 116.67, 116.67, 116.67 } } },
+          { { "F5", { 100.0, 100.0, 100.0 } } },
           { { "F5" } },
           "G0", 78.2 },
         { "acemasiran", "Acemaşiran",
@@ -533,7 +533,7 @@ struct NoteInfo {
     bool micro = false;    // not an equal-tempered perde
     double aeu = 0.0;      // AEU position, cents from the written equal-tempered note
     double pos = 0.0;      // pitch position for the melodic direction
-    bool thm = false;      // a THM perde (♭1…♭4, ♯1, ♯2, ♯3, ♯5): koma × 1200/53 cents, no makam calibration
+    bool thm = false;      // a THM perde (♭1…♭4, ♯1, ♯2, ♯3, ♯5): koma × 1200/53 cents (♯5: 6 mandal), no makam calibration
     int alter = 0;         // ♯/♭ semitones of the written note in its pitch (from the natural)
 };
 
@@ -610,7 +610,9 @@ NoteInfo noteInfo(Note* note, ReadState& state)
     const int etK = alter > 0 ? 4 : alter < 0 ? -5 : 0;
     info.perde = std::string(1, letter) + std::to_string(k);
     info.micro = k != etK;
-    info.aeu = k * KOMA - alter * 100.0;
+    // Makam: the 5-koma sharp (AEU küçük mücennep diyez, THM ♯5) is 6 mandal, not 5 × 1200/53
+    // (7 mandal); the user asked that no perde be 7 mandal
+    info.aeu = (k == 5 ? 6 * MANDAL_CENTS : k * KOMA) - alter * 100.0;
     info.pos = note->pitch() + (k - etK) / 10.0;
     return info;
 }
@@ -1023,6 +1025,22 @@ QString duyumText(const DuyumMark& mark)
     return duyumValueText(mark.from, false);
 }
 
+void setDuyumMark(EngravingItem* item, const DuyumMark& mark)
+{
+    if (!duyumMark(item)) {
+        return;
+    }
+    DuyumMark m = mark;
+    m.from = std::clamp(m.from, -DUYUM_MAX, DUYUM_MAX);
+    if (m.to) {
+        m.to = std::clamp(*m.to, -DUYUM_MAX, DUYUM_MAX);
+    }
+    const String text = String::fromQString(duyumText(m));
+    if (toTextBase(item)->xmlText() != text) {
+        item->undoChangeProperty(Pid::TEXT, text);
+    }
+}
+
 //---------------------------------------------------------
 //   soundingMandal
 //---------------------------------------------------------
@@ -1087,7 +1105,7 @@ void tuneScore(MasterScore* score)
                     continue;
                 }
                 if (info.known && info.thm) {
-                    // Makam: THM perdes have fixed values (koma × 1200/53: ♭1 −22.64 … ♯5 113.21),
+                    // Makam: THM perdes have fixed values (koma × 1200/53: ♭1 −22.64 … ♯3 67.92; ♯5 6 mandal, 100),
                     // to the hundredth of a cent, whatever the makam
                     cents = std::round((info.aeu - info.builtin) * 100.0) / 100.0;
                     Note* note = notes[n];
