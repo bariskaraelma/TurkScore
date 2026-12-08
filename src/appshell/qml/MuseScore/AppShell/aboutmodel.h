@@ -50,6 +50,8 @@ public:
 
     Q_INVOKABLE QString museScoreVersion() const;
     Q_INVOKABLE QString museScoreRevision() const;
+    Q_INVOKABLE QString turkScoreVersion() const;      // Makam
+    Q_INVOKABLE QString museScoreBaseVersion() const;  // Makam
     Q_INVOKABLE QVariantMap museScoreUrl() const;
     Q_INVOKABLE QVariantMap museScoreForumUrl() const;
     Q_INVOKABLE QVariantMap museScoreContributionUrl() const;

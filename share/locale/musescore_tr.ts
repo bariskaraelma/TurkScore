@@ -5400,7 +5400,7 @@ asla sola hizalama</translation>
     <message>
         <location filename="../../src/appshell/internal/applicationuiactions.cpp" line="66"/>
         <source>&amp;About MuseScore Studio…</source>
-        <translation>MuseScore Studio &amp;Hakkında…</translation>
+        <translation>&amp;TurkScore hakkında…</translation>
     </message>
     <message>
         <location filename="../../src/appshell/internal/applicationuiactions.cpp" line="71"/>

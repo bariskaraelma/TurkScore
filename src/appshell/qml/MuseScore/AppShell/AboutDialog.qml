@@ -31,9 +31,9 @@ import MuseScore.AppShell
 StyledDialogView {
     id: root
 
-    title: qsTrc("appshell/about", "About MuseScore Studio")
+    title: "TurkScore hakkında" // Makam
 
-    contentHeight: 424
+    contentHeight: 470
     contentWidth: 480
 
     AboutModel {
@@ -81,10 +81,19 @@ StyledDialogView {
                 spacing: 8
                 Layout.fillWidth: true
 
+                // Makam: the program's own version, large; MuseScore's once, small, as the base
                 StyledTextLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: qsTrc("appshell/about", "Version:") + " " + aboutModel.museScoreVersion()
-                    font: ui.theme.bodyBoldFont
+                    text: "TurkScore " + aboutModel.turkScoreVersion()
+                    font.family: ui.theme.titleBoldFont.family
+                    font.weight: Font.Bold
+                    font.pixelSize: 30
+                }
+
+                StyledTextLabel {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Altyapı: MuseScore Studio " + aboutModel.museScoreBaseVersion()
+                    opacity: 0.7
                 }
 
                 Row {

@@ -23,6 +23,8 @@
 
 #include "translation.h"
 
+#include "../../../internal/turkscoreversion.h"
+
 #include <QApplication>
 #include <QClipboard>
 #include <QUrl>
@@ -40,6 +42,18 @@ QString AboutModel::museScoreVersion() const
     return application()->unstable()
            ? muse::qtrc("appshell/about", "Unstable prerelease for %1").arg(version)
            : version;
+}
+
+// Makam: the program's own version, shown large in the About window
+QString AboutModel::turkScoreVersion() const
+{
+    return QString::fromUtf8(mu::appshell::makam::TURKSCORE_VERSION);
+}
+
+// Makam: the MuseScore version under it, plain (no "unstable prerelease" wording)
+QString AboutModel::museScoreBaseVersion() const
+{
+    return QString::fromStdString(configuration()->museScoreVersion());
 }
 
 QString AboutModel::museScoreRevision() const

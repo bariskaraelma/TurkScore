@@ -24,6 +24,7 @@
 
 #include <QApplication>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QScreen>
 #include <QSvgRenderer>
@@ -46,7 +47,7 @@ static const QColor accentColor("#C9A45C");
 
 static const QString title("TurkScore");
 static const QString subtitle = QString::fromUtf8("Türk makam müziği nota yazım programı");
-static const QString basedOn = QString::fromUtf8("MuseScore Studio 4.7.6 tabanlı · GPL-3.0");
+static const QString basedOn = QString::fromUtf8("Altyapı: MuseScore Studio 4.7.6 · GPL-3.0");
 
 static constexpr qreal sideMargin = 56.0;
 static constexpr qreal bottomMargin = 48.0;
@@ -100,7 +101,6 @@ void LoadingScreenView::draw(QPainter* painter)
 
     // Makam: the texts of the TurkScore screen (always left to right, as the design)
     const QString family = QString::fromStdString(uiConfiguration()->fontFamily());
-    const qreal w = loadingScreenSize.width();
     const qreal h = loadingScreenSize.height();
 
     QFont titleFont(family);
@@ -110,6 +110,17 @@ void LoadingScreenView::draw(QPainter* painter)
     painter->setFont(titleFont);
     painter->setPen(titleColor);
     painter->drawText(QRectF(sideMargin, 120.0, 440.0, 70.0), Qt::AlignLeft | Qt::AlignTop | Qt::TextDontClip, title);
+
+    // Makam: the TurkScore version, large, on the title's baseline (the user asked: the program's own
+    // version must be the one that is seen, not MuseScore's)
+    const QFontMetricsF titleMetrics(titleFont);
+    QFont versionFont(family);
+    versionFont.setPixelSize(30);
+    versionFont.setBold(true);
+    painter->setFont(versionFont);
+    painter->setPen(accentColor);
+    painter->drawText(QPointF(sideMargin + titleMetrics.horizontalAdvance(title) + 18.0, 120.0 + titleMetrics.ascent()),
+                      QString::fromUtf8(mu::appshell::makam::TURKSCORE_VERSION));
 
     QFont subtitleFont(family);
     subtitleFont.setPixelSize(18);
@@ -125,10 +136,6 @@ void LoadingScreenView::draw(QPainter* painter)
     basedOnColor.setAlphaF(0.55);
     painter->setPen(basedOnColor);
     painter->drawText(QRectF(sideMargin, h - bottomMargin, 0.0, 0.0), Qt::AlignLeft | Qt::AlignBottom | Qt::TextDontClip, basedOn);
-
-    painter->setPen(accentColor);
-    painter->drawText(QRectF(w - bottomMargin, h - bottomMargin, 0.0, 0.0), Qt::AlignRight | Qt::AlignBottom | Qt::TextDontClip,
-                      QString::fromUtf8("Sürüm %1").arg(QString::fromUtf8(mu::appshell::makam::TURKSCORE_VERSION)));
 
     drawStaffSigns(painter);
 }
