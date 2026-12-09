@@ -11,17 +11,14 @@
 </defs>
 <rect width="800" height="380" rx="6" fill="url(#bg)"/>
 <rect width="800" height="380" rx="6" fill="url(#glow)"/>
-<g stroke="#C9A45C" stroke-width="1.5" opacity="0.45">
-<circle cx="640" cy="190" r="150"/>
-<circle cx="640" cy="190" r="138" opacity="0.6"/>
-<rect x="534" y="84" width="212" height="212"/>
-<rect x="534" y="84" width="212" height="212" transform="rotate(45 640 190)"/>
-<rect x="565" y="115" width="150" height="150" opacity="0.7"/>
-<rect x="565" y="115" width="150" height="150" transform="rotate(45 640 190)" opacity="0.7"/>
-<circle cx="640" cy="190" r="70"/>
-<rect x="596" y="146" width="88" height="88" transform="rotate(22.5 640 190)"/>
-<rect x="596" y="146" width="88" height="88" transform="rotate(67.5 640 190)"/>
-<circle cx="640" cy="190" r="22"/>
+<!-- Makam: the crescent and star of the app icon, flag proportions for their sizes (G = 200: outer circle
+     d = 0.5 G, inner d = 0.4 G, centres 1/16 G apart, the star's circle d = 1/4 G) but the star nearer than
+     in the flag law (the user, 2026-12-09): one point into the crescent, the upper and lower arms toward
+     the crescent's tips, the outer circle through the middle of those arms. Facing up-right. -->
+<circle cx="640" cy="190" r="150" stroke="#C9A45C" stroke-width="2" opacity="0.5"/>
+<g fill="#C9A45C" transform="translate(640 190) rotate(-45) scale(1.85) translate(-11.4 0)">
+<path d="M42.25 -26.738A50 50 0 1 0 42.25 26.738A40 40 0 1 1 42.25 -26.738Z"/>
+<polygon transform="translate(52.5 0) rotate(-90)" points="0,-25 5.878,-8.09 23.776,-7.725 9.511,3.09 14.695,20.225 0,10 -14.695,20.225 -9.511,3.09 -23.776,-7.725 -5.878,-8.09"/>
 </g>
 <g stroke="#F3E9D2" stroke-width="1" opacity="0.12">
 <line x1="56" y1="262" x2="470" y2="262"/>
