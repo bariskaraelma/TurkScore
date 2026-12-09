@@ -23,6 +23,53 @@ Item {
 
     signal lessonClicked(string path, string title)
 
+    // Makam: a small raised (embossed) button for the pastel cards
+    component RaisedButton: Item {
+        id: btn
+
+        property string label: ""
+        signal clicked()
+
+        width: btnText.implicitWidth + 24
+        height: 30
+
+        Rectangle { // the shadow under the button
+            anchors.fill: parent
+            anchors.topMargin: btnArea.pressed ? 0 : 2
+            radius: 5
+            color: "#40000000"
+        }
+
+        Rectangle {
+            width: parent.width
+            height: parent.height - 2
+            y: btnArea.pressed ? 2 : 0
+            radius: 5
+            border.width: 1
+            border.color: "#8c97a3"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: btnArea.containsMouse ? "#ffffff" : "#fbfcfd" }
+                GradientStop { position: 1.0; color: btnArea.containsMouse ? "#e4ebf2" : "#d9e0e7" }
+            }
+
+            StyledTextLabel {
+                id: btnText
+                anchors.centerIn: parent
+                text: btn.label
+                color: "#1a3d66"
+                font: ui.theme.bodyBoldFont
+            }
+        }
+
+        MouseArea {
+            id: btnArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: btn.clicked()
+        }
+    }
+
     StyledFlickable {
         id: flickable
 
@@ -87,13 +134,13 @@ Item {
                                 required property var modelData
 
                                 width: 300
-                                height: Boolean(card.modelData.link) ? 140 : 120
+                                height: Boolean(card.modelData.link) ? 150 : 120
                                 // Makam: a lesson may bring its own pastel colour ("# renk:"); its texts are then dark
                                 readonly property bool pastel: Boolean(modelData.color)
                                 readonly property color inkColor: pastel ? "#1f2328" : ui.theme.fontPrimaryColor
 
                                 radius: 6
-                                color: pastel ? (mouseArea.containsMouse || linkArea.containsMouse ? Qt.darker(modelData.color, 1.06) : modelData.color)
+                                color: pastel ? (mouseArea.containsMouse ? Qt.darker(modelData.color, 1.06) : modelData.color)
                                               : (mouseArea.containsMouse ? ui.theme.buttonColor : ui.theme.backgroundPrimaryColor)
                                 border.width: mouseArea.containsMouse && pastel ? 2 : 1
                                 border.color: mouseArea.containsMouse ? ui.theme.accentColor : (pastel ? Qt.darker(modelData.color, 1.25) : ui.theme.strokeColor)
@@ -132,27 +179,26 @@ Item {
                                     }
                                 }
 
-                                // Makam: the makam's article (TDV İslâm Ansiklopedisi), opened in the browser
-                                StyledTextLabel {
-                                    id: linkLabel
-
+                                // Makam: raised buttons on a pastel card: open the seyir, open the makam's TDV article
+                                Row {
                                     anchors.left: parent.left
                                     anchors.leftMargin: 14
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 12
+                                    spacing: 10
                                     visible: Boolean(card.modelData.link)
-                                    text: "İslâm Ansiklopedisi'nde oku ↗"
-                                    color: card.pastel ? "#1a4f8b" : ui.theme.accentColor
-                                    font.underline: linkArea.containsMouse
                                     z: 1
 
-                                    MouseArea {
-                                        id: linkArea
+                                    RaisedButton {
+                                        label: "▶  Seyri aç"
+                                        onClicked: {
+                                            ui.tooltip.hide(card, true)
+                                            root.lessonClicked(card.modelData.path, card.modelData.title)
+                                        }
+                                    }
 
-                                        anchors.fill: parent
-                                        anchors.margins: -4
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
+                                    RaisedButton {
+                                        label: "İslâm Ansiklopedisi  ↗"
                                         onClicked: Qt.openUrlExternally(card.modelData.link)
                                     }
                                 }
