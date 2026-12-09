@@ -352,8 +352,9 @@ PalettePtr PaletteCreator::newDuyumPalette(bool cents)
     for (bool fromNatural : { true, false }) {
         auto f = makeElement<Fingering>(gpaletteScore);
         f->setXmlText((fromNatural ? "0~" + minus + down : minus + down + "~0") + cent);
+        // in cents ("0~−67¢") smaller, to fit its cell
         sp->appendElement(f, QString::fromUtf8(fromNatural ? "Natürelden %1 %2 peste kayış" : "%1 %2 pestten natürele kayış")
-                          .arg(down).arg(unit));
+                          .arg(down).arg(unit), cents ? 0.65 : 1.0);
     }
 
     // last, so the two columns stay + | − (the cells run in rows of two)

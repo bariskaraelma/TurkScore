@@ -532,7 +532,8 @@ Item {
                     width: Math.max(paletteColumn.width / 2 - 2, root.buttonSize + root.buttonSpacing / 2)
                     height: 24
                     text: modelData.text
-                    textFont: ui.theme.bodyFont
+                    // small, so that "Mandal" fits half the column
+                    textFont: Qt.font({ family: ui.theme.bodyFont.family, pixelSize: 11 })
                     accentButton: toolsModel.duyumInCents === modelData.cents
                     transparent: !accentButton
                     toolTipTitle: modelData.cents ? "Sent" : "Mandal"
