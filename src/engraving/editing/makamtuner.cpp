@@ -790,6 +790,17 @@ const MakamDef* guessFromMelody(MasterScore* score, const std::vector<Event>& ev
     return bestSig < 0.5 ? nullptr : best;     // the key signature fits no makam
 }
 
+// The text as it is now, also while it is being typed: plainText() reads the text as it was
+// when editing started until the next layout, so a makam name typed in the title retuned only
+// after leaving the text (the user, 2026-12-09)
+QString liveText(const EngravingItem* e)
+{
+    static const QRegularExpression tags("<[^>]*>");
+    QString s = toTextBase(e)->xmlText().toQString();
+    s.remove(tags);
+    return TextBase::unEscape(String::fromQString(s)).toQString();
+}
+
 std::vector<Marker> findMarkers(MasterScore* score)
 {
     std::vector<Marker> markers;
@@ -802,7 +813,7 @@ std::vector<Marker> findMarkers(MasterScore* score)
     for (MeasureBase* mb = score->first(); mb && !mb->isMeasure(); mb = mb->next()) {
         for (EngravingItem* e : mb->el()) {
             if (e && e->isTextBase()) {
-                titles.push_back(toTextBase(e)->plainText().toQString());
+                titles.push_back(liveText(e));
             }
         }
     }
@@ -822,7 +833,7 @@ std::vector<Marker> findMarkers(MasterScore* score)
                 if (!e || !(e->isStaffText() || e->isSystemText() || e->isRehearsalMark())) {
                     continue;
                 }
-                const std::string id = findMakam(toTextBase(e)->plainText().toQString(), false);
+                const std::string id = findMakam(liveText(e), false);
                 if (!id.empty()) {
                     const char* source = e->isStaffText() ? "dizek metni" : e->isSystemText() ? "sistem metni" : "prova işareti";
                     markers.push_back({ s->tick(), makamById(id), QString::fromUtf8(source) });
