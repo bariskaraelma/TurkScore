@@ -795,7 +795,8 @@ void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, c
                     if (marked && marksShown) {
                         continue;   // the grey mark says it
                     }
-                    // in the unit of the Mandal | Sent switch: "−2", "0~−4" or "−33¢", "0~−67¢"
+                    // in the unit of the Mandal | Sent switch: "−2", "0~−4" or in cents "−33", "0~−67"
+                    // (without ¢: the user, 2026-12-09, the notes are close together)
                     QString qtext;
                     if (marked) {
                         qtext = engraving::makam::duyumText(engraving::makam::convertDuyum(*mark, inCents));
@@ -807,6 +808,7 @@ void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, c
                         }
                         qtext = engraving::makam::duyumText({ value, std::nullopt, inCents });
                     }
+                    qtext.remove(QChar(engraving::makam::CENT_SIGN));
                     const String text = String::fromQString(qtext);
 
                     const double sp = note->spatium();
