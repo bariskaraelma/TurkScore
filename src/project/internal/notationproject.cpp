@@ -136,7 +136,9 @@ Ret NotationProject::load(const muse::io::path_t& path, const OpenParams& openPa
 
     // Makam: a lesson of the training tab (LearnPageModel::openMakamLesson) opens like a new
     // score: Save asks where to save, the lesson file stays as it is
-    const bool isMakamLesson = path.toQString().replace('\\', '/').contains("/makam-egitim/");
+    // (also an İsmail Hakkı Özkan seyir of the Learn page)
+    const QString lessonPath = path.toQString().replace('\\', '/');
+    const bool isMakamLesson = lessonPath.contains("/makam-egitim/") || lessonPath.contains("/ozkan-seyirleri/");
 
     listenIfNeedSaveChanges();
     setNeedSave(treatAsImported);

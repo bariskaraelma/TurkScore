@@ -63,6 +63,9 @@ public:
     // Makam: the training tab. Lessons are scores in <app data>/makam-egitim/<section>/; see
     // learnpagemodel.cpp. makamLessons() returns [{ title, lessons: [{ title, subtitle, notes, path }] }].
     Q_INVOKABLE QVariantList makamLessons() const;
+    // The İsmail Hakkı Özkan seyirs in <app data>/ozkan-seyirleri, as one section; lessons also carry
+    // "link", the TDV İslâm Ansiklopedisi article of the makam.
+    Q_INVOKABLE QVariantList ozkanLessons() const;
     Q_INVOKABLE void openMakamLesson(const QString& path, const QString& title);
 
 private slots:

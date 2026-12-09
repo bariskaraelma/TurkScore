@@ -16,6 +16,8 @@ Item {
     id: root
 
     property var sections: []
+    property string intro: ""
+    property string emptyText: "Ders bulunamadı. Dersler program klasöründeki makam-egitim klasöründe durur."
     property color backgroundColor: ui.theme.backgroundSecondaryColor
     property real sideMargin: 46
 
@@ -40,8 +42,17 @@ Item {
 
             StyledTextLabel {
                 width: parent.width
+                visible: Boolean(root.intro)
+                text: root.intro
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.WordWrap
+                opacity: 0.85
+            }
+
+            StyledTextLabel {
+                width: parent.width
                 visible: root.sections.length === 0
-                text: "Ders bulunamadı. Dersler program klasöründeki makam-egitim klasöründe durur."
+                text: root.emptyText
                 horizontalAlignment: Text.AlignLeft
                 wrapMode: Text.WordWrap
             }
@@ -76,7 +87,7 @@ Item {
                                 required property var modelData
 
                                 width: 300
-                                height: 120
+                                height: Boolean(card.modelData.link) ? 140 : 120
                                 radius: 6
                                 color: mouseArea.containsMouse ? ui.theme.buttonColor : ui.theme.backgroundPrimaryColor
                                 border.width: 1
@@ -110,7 +121,32 @@ Item {
                                         horizontalAlignment: Text.AlignLeft
                                         verticalAlignment: Text.AlignTop
                                         wrapMode: Text.WordWrap
-                                        maximumLineCount: 3
+                                        maximumLineCount: Boolean(card.modelData.link) ? 2 : 3
+                                    }
+                                }
+
+                                // Makam: the makam's article (TDV İslâm Ansiklopedisi), opened in the browser
+                                StyledTextLabel {
+                                    id: linkLabel
+
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 14
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 12
+                                    visible: Boolean(card.modelData.link)
+                                    text: "İslâm Ansiklopedisi'nde oku ↗"
+                                    color: ui.theme.accentColor
+                                    font.underline: linkArea.containsMouse
+                                    z: 1
+
+                                    MouseArea {
+                                        id: linkArea
+
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: Qt.openUrlExternally(card.modelData.link)
                                     }
                                 }
 

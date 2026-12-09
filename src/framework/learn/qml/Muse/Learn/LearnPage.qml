@@ -114,7 +114,7 @@ FocusScope {
             navigation.panel: navSearchPanel
             navigation.order: 1
 
-            visible: tabBar.currentIndex === 1 // Makam: only the Get started tab has a search
+            visible: tabBar.currentIndex === 2 // Makam: only the Get started tab has a search
 
             onSearchTextChanged: {
                 pageModel.setSearchText(searchText)
@@ -136,10 +136,11 @@ FocusScope {
         function pageIndex(pageName) {
             switch (pageName) {
             case "makam": return 0
-            case "get-started": return 1
+            case "ozkan": return 1
+            case "get-started": return 2
             //! NOTE: see https://github.com/musescore/MuseScore/issues/14886
             //case "advanced": return 1
-            case "classes": return 2
+            case "classes": return 3
             }
 
             return 0
@@ -174,11 +175,19 @@ FocusScope {
         }
 
         StyledTabButton {
+            text: "Özkan Seyirleri"
+
+            navigation.name: "OzkanSeyirleri"
+            navigation.panel: navTabPanel
+            navigation.column: 1
+        }
+
+        StyledTabButton {
             text: qsTrc("learn", "Get started")
 
             navigation.name: "Get started"
             navigation.panel: navTabPanel
-            navigation.column: 1
+            navigation.column: 2
         }
 
         //! NOTE: see https://github.com/musescore/MuseScore/issues/14886
@@ -199,7 +208,7 @@ FocusScope {
 
             navigation.name: "Classes"
             navigation.panel: navTabPanel
-            navigation.column: 3
+            navigation.column: 4
         }
     }
 
@@ -216,6 +225,22 @@ FocusScope {
             id: makamComp
 
             sections: pageModel.makamLessons()
+            backgroundColor: root.color
+            sideMargin: prv.sideMargin
+
+            onLessonClicked: function(path, title) {
+                pageModel.openMakamLesson(path, title)
+            }
+        }
+
+        MakamLessonsPage {
+            id: ozkanComp
+
+            sections: pageModel.ozkanLessons()
+            intro: "İsmail Hakkı Özkan'ın TDV İslâm Ansiklopedisi makam maddelerinde verdiği seyir örnekleri. "
+                   + "Bir karta tıklayınca seyir açılır: makamın akortuyla dinleyebilir, tempoyu düşürüp "
+                   + "çalışabilirsiniz. Makamın anlatımı için kartın altındaki bağlantıdan ansiklopedi maddesini açın."
+            emptyText: "Seyir bulunamadı. Seyirler program klasöründeki ozkan-seyirleri klasöründe durur."
             backgroundColor: root.color
             sideMargin: prv.sideMargin
 

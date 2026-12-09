@@ -87,6 +87,7 @@ static QVariantMap makamLessonInfo(const QFileInfo& file)
     }
     lesson["subtitle"] = tags.value("altbaslik", sub.join(" · "));
     lesson["notes"] = tags.value("notlar");
+    lesson["link"] = tags.value("link");
     return lesson;
 }
 
@@ -112,6 +113,23 @@ QVariantList LearnPageModel::makamLessons() const
     }
 
     return sections;
+}
+
+QVariantList LearnPageModel::ozkanLessons() const
+{
+    const QDir dir(globalConfiguration()->appDataPath().toQString() + "/ozkan-seyirleri");
+    QVariantList lessons;
+    for (const QFileInfo& file : dir.entryInfoList({ "*.mscz", "*.mscx" }, QDir::Files, QDir::Name)) {
+        lessons << makamLessonInfo(file);
+    }
+    if (lessons.isEmpty()) {
+        return {};
+    }
+
+    QVariantMap section;
+    section["title"] = QStringLiteral(u"İsmail Hakkı Özkan Seyirleri");
+    section["lessons"] = lessons;
+    return { section };
 }
 
 void LearnPageModel::openMakamLesson(const QString& path, const QString& title)
