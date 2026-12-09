@@ -175,7 +175,7 @@ FocusScope {
         }
 
         StyledTabButton {
-            text: "Özkan Seyirleri"
+            text: "İsmail Hakkı Özkan Seyirleri"
 
             navigation.name: "OzkanSeyirleri"
             navigation.panel: navTabPanel

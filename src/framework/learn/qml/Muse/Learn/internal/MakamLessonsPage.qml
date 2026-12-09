@@ -88,10 +88,15 @@ Item {
 
                                 width: 300
                                 height: Boolean(card.modelData.link) ? 140 : 120
+                                // Makam: a lesson may bring its own pastel colour ("# renk:"); its texts are then dark
+                                readonly property bool pastel: Boolean(modelData.color)
+                                readonly property color inkColor: pastel ? "#1f2328" : ui.theme.fontPrimaryColor
+
                                 radius: 6
-                                color: mouseArea.containsMouse ? ui.theme.buttonColor : ui.theme.backgroundPrimaryColor
-                                border.width: 1
-                                border.color: mouseArea.containsMouse ? ui.theme.accentColor : ui.theme.strokeColor
+                                color: pastel ? (mouseArea.containsMouse || linkArea.containsMouse ? Qt.darker(modelData.color, 1.06) : modelData.color)
+                                              : (mouseArea.containsMouse ? ui.theme.buttonColor : ui.theme.backgroundPrimaryColor)
+                                border.width: mouseArea.containsMouse && pastel ? 2 : 1
+                                border.color: mouseArea.containsMouse ? ui.theme.accentColor : (pastel ? Qt.darker(modelData.color, 1.25) : ui.theme.strokeColor)
 
                                 Column {
                                     anchors.fill: parent
@@ -101,6 +106,7 @@ Item {
                                     StyledTextLabel {
                                         width: parent.width
                                         text: card.modelData.title
+                                        color: card.inkColor
                                         font: ui.theme.bodyBoldFont
                                         horizontalAlignment: Text.AlignLeft
                                     }
@@ -109,7 +115,7 @@ Item {
                                         width: parent.width
                                         visible: Boolean(card.modelData.subtitle)
                                         text: card.modelData.subtitle || ""
-                                        color: ui.theme.accentColor
+                                        color: card.pastel ? "#3a4a5c" : ui.theme.accentColor
                                         horizontalAlignment: Text.AlignLeft
                                     }
 
@@ -117,6 +123,7 @@ Item {
                                         width: parent.width
                                         visible: Boolean(card.modelData.notes)
                                         text: card.modelData.notes || ""
+                                        color: card.inkColor
                                         opacity: 0.75
                                         horizontalAlignment: Text.AlignLeft
                                         verticalAlignment: Text.AlignTop
@@ -135,7 +142,7 @@ Item {
                                     anchors.bottomMargin: 12
                                     visible: Boolean(card.modelData.link)
                                     text: "İslâm Ansiklopedisi'nde oku ↗"
-                                    color: ui.theme.accentColor
+                                    color: card.pastel ? "#1a4f8b" : ui.theme.accentColor
                                     font.underline: linkArea.containsMouse
                                     z: 1
 

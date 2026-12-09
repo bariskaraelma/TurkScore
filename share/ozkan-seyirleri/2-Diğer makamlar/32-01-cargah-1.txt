@@ -1,0 +1,5 @@
+# title: Çârgâh
+# altbaslik: Seyir · Düyek
+# notlar: İsmail Hakkı Özkan'ın seyir örneği; TDV İslâm Ansiklopedisi, "Çârgâh" maddesinden aktarılmıştır. Makamın anlatımı için ansiklopedi maddesini açın.
+# link: https://islamansiklopedisi.org.tr/cargah
+# renk: #cbc6f1

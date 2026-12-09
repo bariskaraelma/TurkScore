@@ -1,0 +1,5 @@
+# title: Hicaz
+# altbaslik: Seyir · Düyek
+# notlar: İsmail Hakkı Özkan'ın seyir örneği; TDV İslâm Ansiklopedisi, "Hicaz" maddesinden aktarılmıştır. Makamın anlatımı için ansiklopedi maddesini açın.
+# link: https://islamansiklopedisi.org.tr/hicaz--musiki
+# renk: #c6d2f1

@@ -1,0 +1,5 @@
+# title: Dügâh
+# altbaslik: Seyir · Düyek
+# notlar: İsmail Hakkı Özkan'ın seyir örneği; TDV İslâm Ansiklopedisi, "Dügâh" maddesinden aktarılmıştır. Makamın anlatımı için ansiklopedi maddesini açın.
+# link: https://islamansiklopedisi.org.tr/dugah
+# renk: #c6d8f1

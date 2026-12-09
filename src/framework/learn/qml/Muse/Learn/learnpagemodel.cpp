@@ -88,13 +88,13 @@ static QVariantMap makamLessonInfo(const QFileInfo& file)
     lesson["subtitle"] = tags.value("altbaslik", sub.join(" · "));
     lesson["notes"] = tags.value("notlar");
     lesson["link"] = tags.value("link");
+    lesson["color"] = tags.value("renk");
     return lesson;
 }
 
-QVariantList LearnPageModel::makamLessons() const
+static QVariantList makamSections(const QDir& root)
 {
     QVariantList sections;
-    const QDir root(globalConfiguration()->appDataPath().toQString() + "/makam-egitim");
     const QStringList scoreFilters { "*.mscz", "*.mscx" };
 
     for (const QFileInfo& dir : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
@@ -115,21 +115,15 @@ QVariantList LearnPageModel::makamLessons() const
     return sections;
 }
 
+QVariantList LearnPageModel::makamLessons() const
+{
+    return makamSections(QDir(globalConfiguration()->appDataPath().toQString() + "/makam-egitim"));
+}
+
 QVariantList LearnPageModel::ozkanLessons() const
 {
-    const QDir dir(globalConfiguration()->appDataPath().toQString() + "/ozkan-seyirleri");
-    QVariantList lessons;
-    for (const QFileInfo& file : dir.entryInfoList({ "*.mscz", "*.mscx" }, QDir::Files, QDir::Name)) {
-        lessons << makamLessonInfo(file);
-    }
-    if (lessons.isEmpty()) {
-        return {};
-    }
-
-    QVariantMap section;
-    section["title"] = QStringLiteral(u"İsmail Hakkı Özkan Seyirleri");
-    section["lessons"] = lessons;
-    return { section };
+    // sections and card order follow the archive's distribution map (makam/egitim/ozkan_uret.py)
+    return makamSections(QDir(globalConfiguration()->appDataPath().toQString() + "/ozkan-seyirleri"));
 }
 
 void LearnPageModel::openMakamLesson(const QString& path, const QString& title)

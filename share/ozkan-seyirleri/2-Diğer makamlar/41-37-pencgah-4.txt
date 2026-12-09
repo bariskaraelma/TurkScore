@@ -1,0 +1,5 @@
+# title: Pençgâh 2
+# altbaslik: Seyir · Düyek
+# notlar: İsmail Hakkı Özkan'ın seyir örneği; TDV İslâm Ansiklopedisi, "Pençgâh" maddesinden aktarılmıştır. Makamın anlatımı için ansiklopedi maddesini açın.
+# link: https://islamansiklopedisi.org.tr/pencgah
+# renk: #f1c9c6

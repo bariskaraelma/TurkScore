@@ -1,0 +1,5 @@
+# title: Evcârâ
+# altbaslik: Seyir · Düyek
+# notlar: İsmail Hakkı Özkan'ın seyir örneği; TDV İslâm Ansiklopedisi, "Evcârâ" maddesinden aktarılmıştır. Makamın anlatımı için ansiklopedi maddesini açın.
+# link: https://islamansiklopedisi.org.tr/evc-ara
+# renk: #f1c6f1

@@ -1,0 +1,5 @@
+# title: Tâhirbûselik
+# altbaslik: Seyir · Düyek
+# notlar: İsmail Hakkı Özkan'ın seyir örneği; TDV İslâm Ansiklopedisi, "Tâhirbûselik" maddesinden aktarılmıştır. Makamın anlatımı için ansiklopedi maddesini açın.
+# link: https://islamansiklopedisi.org.tr/tahir-buselik
+# renk: #c6f1e4
