@@ -90,7 +90,7 @@ Rectangle {
             TextMetrics {
                 id: titleTextmetrics
 
-                text: qsTrc("appshell", "MuseScore Studio")
+                text: "TurkScore" // Makam: app name shown as TurkScore
                 font: titleLabel.font
                 elide: Qt.ElideRight
                 elideWidth: titleLabel.width

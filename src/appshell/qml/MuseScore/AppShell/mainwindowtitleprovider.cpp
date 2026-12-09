@@ -100,7 +100,7 @@ void MainWindowTitleProvider::update()
     project::INotationProjectPtr project = context()->currentProject();
 
     if (!project) {
-        setTitle(muse::qtrc("appshell", "MuseScore Studio"));
+        setTitle(QStringLiteral("TurkScore")); // Makam: app name shown as TurkScore
         setFilePath("");
         setFileModified(false);
         return;

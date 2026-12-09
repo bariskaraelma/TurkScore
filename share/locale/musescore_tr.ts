@@ -1291,7 +1291,7 @@
     <message>
         <location filename="../../src/notationscene/widgets/editstyle.ui" line="364"/>
         <source>MuseScore Studio will change the style to suit the font better</source>
-        <translation>MuseScore Studio, yazı tipine daha iyi uyacak şekilde biçimi değiştirecek</translation>
+        <translation>TurkScore, yazı tipine daha iyi uyacak şekilde biçimi değiştirecek</translation>
     </message>
     <message>
         <location filename="../../src/notationscene/widgets/editstyle.ui" line="367"/>
@@ -9886,7 +9886,7 @@ asla sola hizalama</translation>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/mainwindowtitleprovider.cpp" line="103"/>
         <location filename="../../src/web/appshell/view/mainwindowtitleprovider.cpp" line="104"/>
         <source>MuseScore Studio</source>
-        <translation>MuseScore Studio</translation>
+        <translation>TurkScore</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/PublishPage/PublishPage.qml" line="98"/>
@@ -9935,12 +9935,12 @@ Bu işlem notalarınızın hiçbirini silmez.</translation>
     <message>
         <location filename="../../src/appshell/internal/applicationactioncontroller.cpp" line="368"/>
         <source>Would you like to restart MuseScore Studio now?</source>
-        <translation>MuseScore Studio&apos;yu şimdi yeniden başlatmak ister misiniz?</translation>
+        <translation>TurkScore&apos;u şimdi yeniden başlatmak ister misiniz?</translation>
     </message>
     <message>
         <location filename="../../src/appshell/internal/applicationactioncontroller.cpp" line="369"/>
         <source>MuseScore Studio needs to be restarted for these changes to take effect.</source>
-        <translation>Bu değişikliklerin etkili olması için MuseScore Studio&apos;nun yeniden başlatılması gerekiyor.</translation>
+        <translation>Bu değişikliklerin etkili olması için TurkScore&apos;un yeniden başlatılması gerekiyor.</translation>
     </message>
     <message>
         <location filename="../../src/appshell/internal/applicationactioncontroller.cpp" line="374"/>
@@ -10022,7 +10022,7 @@ Bu eylem geri alınamaz.</translation>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/AboutDialog.qml" line="34"/>
         <source>About MuseScore Studio</source>
-        <translation>MuseScore Studio Hakkında</translation>
+        <translation>TurkScore Hakkında</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/AboutDialog.qml" line="86"/>
@@ -10131,7 +10131,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/FirstLaunchSetup/ThemesPage.qml" line="34"/>
         <source>Welcome to MuseScore Studio</source>
-        <translation>MuseScore Studio&apos;ya hoş geldiniz</translation>
+        <translation>TurkScore&apos;a hoş geldiniz</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/FirstLaunchSetup/ThemesPage.qml" line="35"/>
@@ -10169,7 +10169,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/FirstLaunchSetup/TutorialsPage.qml" line="76"/>
         <source>In order to protect your privacy, MuseScore Studio does not collect any personal information. See our &lt;a href=&quot;%1&quot;&gt;Privacy Policy&lt;/a&gt; for more info.</source>
-        <translation>Gizliliğinizi korumak amacıyla MuseScore Studio hiçbir kişisel bilgi toplamaz. Daha fazla bilgi için &lt;a href=&quot;%1&quot;&gt;Gizlilik Politikamız&lt;/a&gt;&apos;a bakın.</translation>
+        <translation>Gizliliğinizi korumak amacıyla TurkScore hiçbir kişisel bilgi toplamaz. Daha fazla bilgi için &lt;a href=&quot;%1&quot;&gt;Gizlilik Politikamız&lt;/a&gt;&apos;a bakın.</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/FirstLaunchSetup/firstlaunchsetupmodel.cpp" line="103"/>
@@ -10480,7 +10480,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/welcomedialogmodel.cpp" line="42"/>
         <source>What’s new in MuseScore Studio</source>
-        <translation>MuseScore Studio&apos;daki yenilikler</translation>
+        <translation>TurkScore&apos;daki yenilikler</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/welcomedialogmodel.cpp" line="33"/>
@@ -10490,7 +10490,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/welcomedialogmodel.cpp" line="35"/>
         <source>Hear your scores come to life with professionally recorded instrument libraries for expressive, realistic playback in MuseScore Studio.</source>
-        <translation>MuseScore Studio&apos;daki ifade gücü yüksek ve gerçekçi çalma özelliği için profesyonelce kaydedilmiş enstrüman kütüphaneleriyle notalarınızın canlanışını dinleyin.</translation>
+        <translation>TurkScore&apos;daki ifade gücü yüksek ve gerçekçi çalma özelliği için profesyonelce kaydedilmiş enstrüman kütüphaneleriyle notalarınızın canlanışını dinleyin.</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/welcomedialogmodel.cpp" line="37"/>
@@ -10530,7 +10530,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/welcomedialogmodel.cpp" line="70"/>
         <source>We’ve put together a playlist of tutorials to help both beginners and experienced users get the most out of MuseScore Studio.</source>
-        <translation>Hem yeni başlayanların hem de deneyimli kullanıcıların MuseScore Studio&apos;dan en iyi şekilde yararlanmasına yardımcı olmak için bir dizi öğretici video hazırladık.</translation>
+        <translation>Hem yeni başlayanların hem de deneyimli kullanıcıların TurkScore&apos;dan en iyi şekilde yararlanmasına yardımcı olmak için bir dizi öğretici video hazırladık.</translation>
     </message>
     <message>
         <location filename="../../src/appshell/qml/MuseScore/AppShell/welcomedialogmodel.cpp" line="72"/>
@@ -10676,7 +10676,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/framework/cloud/internal/oauthhttpserverreplyhandler.cpp" line="184"/>
         <source>Sign in successful! You’re good to go back to MuseScore Studio.</source>
-        <translation>Oturum açma başarılı! MuseScore Studio&apos;ya geri dönebilirsiniz.</translation>
+        <translation>Oturum açma başarılı! TurkScore&apos;a geri dönebilirsiniz.</translation>
     </message>
 </context>
 <context>
@@ -10697,7 +10697,7 @@ Published under the &lt;a href=&quot;%1&quot;&gt;GNU General Public License vers
     <message>
         <location filename="../../src/framework/diagnostics/internal/savediagnosticfilesscenario.cpp" line="39"/>
         <source>This will create a .zip file with information about your MuseScore Studio setup to help developers diagnose any problems you are having. You can inspect the contents of this file before sending it to anyone.</source>
-        <translation>Bu, geliştiricilerin yaşadığınız sorunları teşhis etmesine yardımcı olmak için MuseScore Studio kurulumunuzla ilgili bilgileri içeren bir .zip dosyası oluşturacaktır. Bu dosyanın içeriğini herhangi birine göndermeden önce inceleyebilirsiniz.</translation>
+        <translation>Bu, geliştiricilerin yaşadığınız sorunları teşhis etmesine yardımcı olmak için TurkScore kurulumunuzla ilgili bilgileri içeren bir .zip dosyası oluşturacaktır. Bu dosyanın içeriğini herhangi birine göndermeden önce inceleyebilirsiniz.</translation>
     </message>
     <message>
         <location filename="../../src/framework/diagnostics/internal/savediagnosticfilesscenario.cpp" line="53"/>
@@ -11504,7 +11504,7 @@ Perde %1 teller %2</translation>
     <message>
         <location filename="../../src/engraving/engravingerrors.h" line="88"/>
         <source>This file was saved using a newer version of MuseScore Studio. Please visit &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; to obtain the latest version.</source>
-        <translation>Bu dosya daha yeni bir MuseScore Studio sürümü kullanılarak kaydedildi. Lütfen en son sürümü edinmek için &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; adresini ziyaret edin.</translation>
+        <translation>Bu dosya daha yeni bir TurkScore sürümü kullanılarak kaydedildi. Lütfen en son sürümü edinmek için &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; adresini ziyaret edin.</translation>
     </message>
     <message>
         <location filename="../../src/engraving/engravingerrors.h" line="93"/>
@@ -22823,7 +22823,7 @@ Perde %1 teller %2</translation>
     <message>
         <location filename="../../src/importexport/midi/internal/midiimport/importmidi_model.cpp" line="206"/>
         <source>MuseScore Studio instrument</source>
-        <translation>MuseScore Studio çalgısı</translation>
+        <translation>TurkScore çalgısı</translation>
     </message>
     <message>
         <location filename="../../src/importexport/midi/internal/midiimport/importmidi_model.cpp" line="269"/>
@@ -26911,7 +26911,7 @@ Ayrıca, Mastering MuseScore, en iyi müziğinizi yaratmanıza yardımcı olacak
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="70"/>
         <source>To apply this update, MuseScore Studio will need to close briefly and MuseSounds Manager will open. Your MuseSounds libraries won’t work until the update is complete.</source>
-        <translation>Bu güncellemeyi uygulamak için MuseScore Studio kısa bir süreliğine kapanacak ve MuseSounds Yöneticisi açılacak. Güncelleme tamamlanana kadar MuseSounds kitaplıklarınız çalışmayacak.</translation>
+        <translation>Bu güncellemeyi uygulamak için TurkScore kısa bir süreliğine kapanacak ve MuseSounds Yöneticisi açılacak. Güncelleme tamamlanana kadar MuseSounds kitaplıklarınız çalışmayacak.</translation>
     </message>
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="74"/>
@@ -26922,7 +26922,7 @@ Ayrıca, Mastering MuseScore, en iyi müziğinizi yaratmanıza yardımcı olacak
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="76"/>
         <source>To apply this update, MuseScore Studio will need to close briefly and MuseHub will open. Your MuseSounds libraries won’t work until the update is complete.</source>
-        <translation>Bu güncellemeyi uygulamak için MuseScore Studio kısa bir süreliğine kapanacak ve MuseHub açılacak. Güncelleme tamamlanana kadar MuseSounds kitaplıklarınız çalışmayacak.</translation>
+        <translation>Bu güncellemeyi uygulamak için TurkScore kısa bir süreliğine kapanacak ve MuseHub açılacak. Güncelleme tamamlanana kadar MuseSounds kitaplıklarınız çalışmayacak.</translation>
     </message>
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="80"/>
@@ -26932,12 +26932,12 @@ Ayrıca, Mastering MuseScore, en iyi müziğinizi yaratmanıza yardımcı olacak
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="98"/>
         <source>To keep MuseSounds running smoothly, MuseScore Studio needs to close briefly so MuseSounds Manager can apply the update. You’ll need to restart MuseScore Studio when the update is complete.</source>
-        <translation>MuseSounds’un sorunsuz çalışmaya devam etmesi için, MuseScore Studio’nun kısa süreliğine kapanması gerekiyor. Böylece MuseSounds Yöneticisi güncellemeyi uygulayabilecek. Güncelleme tamamlandığında MuseScore Studio’yu yeniden başlatmanız gerekecek.</translation>
+        <translation>MuseSounds’un sorunsuz çalışmaya devam etmesi için, TurkScore’nun kısa süreliğine kapanması gerekiyor. Böylece MuseSounds Yöneticisi güncellemeyi uygulayabilecek. Güncelleme tamamlandığında TurkScore’yu yeniden başlatmanız gerekecek.</translation>
     </message>
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="105"/>
         <source>To keep MuseSounds running smoothly, MuseScore Studio needs to close briefly so MuseHub can apply the update. You’ll be prompted to relaunch MuseScore Studio when it’s ready.</source>
-        <translation>MuseSounds’un sorunsuz çalışmaya devam etmesi için MuseScore Studio’nun kısa süreliğine kapanması gerekiyor. MuseHub güncellemeyi uyguladıktan sonra MuseScore Studio’yu yeniden başlatmanız istenecek.</translation>
+        <translation>MuseSounds’un sorunsuz çalışmaya devam etmesi için TurkScore’nun kısa süreliğine kapanması gerekiyor. MuseHub güncellemeyi uyguladıktan sonra TurkScore’yu yeniden başlatmanız istenecek.</translation>
     </message>
     <message>
         <location filename="../../src/musesounds/internal/musesamplercheckupdatescenario.cpp" line="110"/>
@@ -28527,7 +28527,7 @@ Ayrıca, Mastering MuseScore, en iyi müziğinizi yaratmanıza yardımcı olacak
     <message>
         <location filename="../../src/notationscene/internal/notationactioncontroller.cpp" line="1856"/>
         <source>Since this style file is from a different version of MuseScore Studio, your score is not guaranteed to display correctly.</source>
-        <translation>Bu biçim dosyası MuseScore Studio&apos;nun farklı bir sürümüne ait olduğundan notanızın doğru şekilde görüntüleneceği garanti edilmez.</translation>
+        <translation>Bu biçim dosyası TurkScore&apos;un farklı bir sürümüne ait olduğundan notanızın doğru şekilde görüntüleneceği garanti edilmez.</translation>
     </message>
     <message>
         <location filename="../../src/notationscene/internal/notationactioncontroller.cpp" line="1858"/>
@@ -29154,12 +29154,12 @@ Ayrıca, Mastering MuseScore, en iyi müziğinizi yaratmanıza yardımcı olacak
     <message>
         <location filename="../../src/notationscene/widgets/editstyle.cpp" line="1407"/>
         <source>MuseScore Studio version this score was last saved with</source>
-        <translation>Bu notanın en son kaydedildiği MuseScore Studio sürümü</translation>
+        <translation>Bu notanın en son kaydedildiği TurkScore sürümü</translation>
     </message>
     <message>
         <location filename="../../src/notationscene/widgets/editstyle.cpp" line="1409"/>
         <source>MuseScore Studio revision this score was last saved with</source>
-        <translation>Bu notanın en son kaydedildiği MuseScore Studio revizyonu</translation>
+        <translation>Bu notanın en son kaydedildiği TurkScore revizyonu</translation>
     </message>
     <message>
         <location filename="../../src/notationscene/widgets/editstyle.cpp" line="1411"/>
@@ -31786,7 +31786,7 @@ yazılamadı.</translation>
         <location filename="../../src/palette/internal/paletteprovider.cpp" line="907"/>
         <location filename="../../src/palette/internal/paletteprovider.cpp" line="910"/>
         <source>MuseScore Studio palette</source>
-        <translation>MuseScore Studio paleti</translation>
+        <translation>TurkScore paleti</translation>
     </message>
     <message>
         <location filename="../../src/palette/internal/paletteprovider.cpp" line="909"/>
@@ -31838,7 +31838,7 @@ yazılamadı.</translation>
     <message>
         <location filename="../../src/palette/widgets/customizekitdialog.cpp" line="622"/>
         <source>MuseScore Studio may not be able to load this drumset file.</source>
-        <translation>MuseScore Studio bu bateri dosyasını yükleyemeyebilir.</translation>
+        <translation>TurkScore bu bateri dosyasını yükleyemeyebilir.</translation>
     </message>
     <message>
         <location filename="../../src/palette/widgets/customizekitdialog.cpp" line="655"/>
@@ -33884,7 +33884,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/internal/AutomaticUpdateSection.qml" line="58"/>
         <source>Update checking requires network access. In order to protect your privacy, MuseScore Studio does not store any personal information. See our &lt;a href=&quot;%1&quot;&gt;privacy policy&lt;/a&gt; for more info.</source>
-        <translation>Güncelleme kontrolü ağ erişimi gerektirir. Gizliliğinizi korumak amacıyla MuseScore Studio hiçbir kişisel bilgiyi saklamaz. Daha fazla bilgi için &lt;a href=&quot;%1&quot;&gt;gizlilik politikamıza&lt;/a&gt; bakın.</translation>
+        <translation>Güncelleme kontrolü ağ erişimi gerektirir. Gizliliğinizi korumak amacıyla TurkScore hiçbir kişisel bilgiyi saklamaz. Daha fazla bilgi için &lt;a href=&quot;%1&quot;&gt;gizlilik politikamıza&lt;/a&gt; bakın.</translation>
     </message>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/internal/AutoSaveSection.qml" line="30"/>
@@ -34500,7 +34500,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/internal/WelcomeDialogSection.qml" line="43"/>
         <source>Show welcome screen when MuseScore Studio launches</source>
-        <translation>MuseScore Studio başlatıldığında hoş geldiniz ekranını göster</translation>
+        <translation>TurkScore başlatıldığında hoş geldiniz ekranını göster</translation>
     </message>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/internal/ZoomSection.qml" line="30"/>
@@ -34754,7 +34754,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/audiomidipreferencesmodel.cpp" line="65"/>
         <source>The selected audio driver does not have any available audio devices. MuseScore Studio will use the default audio driver instead. To use %1, ensure your hardware is set up correctly, then restart MuseScore Studio and try again.</source>
-        <translation>Seçilen ses sürücüsünde kullanılabilir ses aygıtı yok. MuseScore Studio bunun yerine varsayılan ses sürücüsünü kullanacak. %1 kullanmak için donanımınızın doğru şekilde kurulduğundan emin olun, ardından MuseScore Studio&apos;yu yeniden başlatıp tekrar deneyin.</translation>
+        <translation>Seçilen ses sürücüsünde kullanılabilir ses aygıtı yok. TurkScore bunun yerine varsayılan ses sürücüsünü kullanacak. %1 kullanmak için donanımınızın doğru şekilde kurulduğundan emin olun, ardından TurkScore&apos;u yeniden başlatıp tekrar deneyin.</translation>
     </message>
     <message>
         <location filename="../../src/preferences/qml/MuseScore/Preferences/internal/PlaybackQualitySection.qml" line="30"/>
@@ -35051,7 +35051,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/notationscene/internal/notationactioncontroller.cpp" line="2361"/>
         <source>This file contains errors that could cause MuseScore Studio to malfunction. Please fix those at the earliest, to prevent crashes and further corruptions.</source>
-        <translation>Bu dosya, MuseScore Studio&apos;nun yanlış çalışmasına neden olabilecek hatalar içeriyor. Çökme ve daha fazla bozulmayı önlemek için lütfen bunları en kısa sürede düzeltin.</translation>
+        <translation>Bu dosya, TurkScore&apos;un yanlış çalışmasına neden olabilecek hatalar içeriyor. Çökme ve daha fazla bozulmayı önlemek için lütfen bunları en kısa sürede düzeltin.</translation>
     </message>
     <message>
         <location filename="../../src/project/internal/opensaveprojectscenario.cpp" line="107"/>
@@ -35171,12 +35171,12 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/project/internal/projectactionscontroller.cpp" line="1788"/>
         <source>This file was saved using a newer version of MuseScore Studio. Please visit &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; to obtain the latest version.</source>
-        <translation>Bu dosya daha yeni bir MuseScore Studio sürümü kullanılarak kaydedildi. Lütfen en son sürümü edinmek için &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; adresini ziyaret edin.</translation>
+        <translation>Bu dosya daha yeni bir TurkScore sürümü kullanılarak kaydedildi. Lütfen en son sürümü edinmek için &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; adresini ziyaret edin.</translation>
     </message>
     <message>
         <location filename="../../src/project/internal/projectactionscontroller.cpp" line="1797"/>
         <source>This file contains errors that could cause MuseScore Studio to malfunction.</source>
-        <translation>Bu dosya MuseScore Studio&apos;nun çalışmamasına neden olabilecek hatalar içeriyor.</translation>
+        <translation>Bu dosya TurkScore&apos;un çalışmamasına neden olabilecek hatalar içeriyor.</translation>
     </message>
     <message>
         <location filename="../../src/project/internal/projectactionscontroller.cpp" line="1812"/>
@@ -35196,7 +35196,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/project/internal/projectactionscontroller.cpp" line="1839"/>
         <source>This file could not be opened. Please make sure that MuseScore Studio has permission to read this file.</source>
-        <translation>Bu dosya açılamadı. Lütfen MuseScore Studio&apos;nun bu dosyayı okuma iznine sahip olduğundan emin olun.</translation>
+        <translation>Bu dosya açılamadı. Lütfen TurkScore&apos;un bu dosyayı okuma iznine sahip olduğundan emin olun.</translation>
     </message>
     <message>
         <location filename="../../src/project/internal/projectactionscontroller.cpp" line="1846"/>
@@ -36532,7 +36532,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/project/qml/MuseScore/Project/internal/Migration/MigrationContentForPre362.qml" line="157"/>
         <source>Please note: score layouts will be affected by improvements to MuseScore Studio</source>
-        <translation>Lütfen unutmayın: nota düzeni MuseScore Studio&apos;daki iyileştirmelerden etkilenecektir.</translation>
+        <translation>Lütfen unutmayın: nota düzeni TurkScore&apos;daki iyileştirmelerden etkilenecektir.</translation>
     </message>
     <message>
         <location filename="../../src/project/qml/MuseScore/Project/internal/Migration/MigrationContentForPre362.qml" line="162"/>
@@ -36884,7 +36884,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/project/qml/MuseScore/Project/internal/Properties/ProjectPropertiesFileInfoPanel.qml" line="81"/>
         <source>MuseScore Studio version:</source>
-        <translation>MuseScore Studio sürümü:</translation>
+        <translation>TurkScore sürümü:</translation>
     </message>
     <message>
         <location filename="../../src/project/qml/MuseScore/Project/internal/Properties/ProjectPropertiesFileInfoPanel.qml" line="90"/>
@@ -37488,7 +37488,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/framework/shortcuts/qml/Muse/Shortcuts/shortcutsmodel.cpp" line="37"/>
         <source>MuseScore Studio shortcuts file</source>
-        <translation>MuseScore Studio kısayol dosyası</translation>
+        <translation>TurkScore kısayol dosyası</translation>
     </message>
     <message>
         <location filename="../../src/framework/shortcuts/qml/Muse/Shortcuts/shortcutsmodel.cpp" line="192"/>
@@ -39089,7 +39089,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/framework/update/qml/Muse/Update/AppReleaseInfoDialog.qml" line="81"/>
         <source>A new version of MuseScore Studio is available!</source>
-        <translation>MuseScore Studio&apos;nun yeni bir sürümü mevcut!</translation>
+        <translation>TurkScore&apos;un yeni bir sürümü mevcut!</translation>
     </message>
     <message>
         <location filename="../../src/framework/update/qml/Muse/Update/AppReleaseInfoDialog.qml" line="88"/>
@@ -39119,7 +39119,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/framework/update/internal/appupdatescenario.cpp" line="135"/>
         <source>You already have the latest version of MuseScore Studio. Please visit &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt; for news on what’s coming next.</source>
-        <translation>Zaten MuseScore Studio&apos;nun en son sürümüne sahipsiniz. Bundan sonra ne olacağına dair haberler için lütfen &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt;&apos;u ziyaret edin.</translation>
+        <translation>Zaten TurkScore&apos;un en son sürümüne sahipsiniz. Bundan sonra ne olacağına dair haberler için lütfen &lt;a href=&quot;%1&quot;&gt;MuseScore.org&lt;/a&gt;&apos;u ziyaret edin.</translation>
     </message>
     <message>
         <location filename="../../src/framework/update/internal/appupdatescenario.cpp" line="142"/>
@@ -39139,7 +39139,7 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/framework/update/internal/appupdatescenario.cpp" line="191"/>
         <source>MuseScore Studio needs to close to complete the installation. If you have any unsaved changes, you will be prompted to save them before MuseScore Studio closes.</source>
-        <translation>Kurulumun tamamlanması için MuseScore Studio&apos;nun kapatılması gerekiyor. Kaydedilmemiş değişiklikleriniz varsa MuseScore Studio kapanmadan önce bunları kaydetmenizi isteyecektir.</translation>
+        <translation>Kurulumun tamamlanması için TurkScore&apos;un kapatılması gerekiyor. Kaydedilmemiş değişiklikleriniz varsa TurkScore kapanmadan önce bunları kaydetmenizi isteyecektir.</translation>
     </message>
     <message>
         <location filename="../../src/framework/update/internal/appupdatescenario.cpp" line="196"/>
@@ -39149,13 +39149,13 @@ başarısız: %2</translation>
     <message>
         <location filename="../../src/framework/update/qml/Muse/Update/appupdatemodel.cpp" line="33"/>
         <source>Updating MuseScore Studio</source>
-        <translation>MuseScore Studio güncelleniyor</translation>
+        <translation>TurkScore güncelleniyor</translation>
     </message>
     <message>
         <location filename="../../src/framework/update/qml/Muse/Update/appupdatemodel.cpp" line="63"/>
         <source>Downloading MuseScore Studio %1</source>
         <extracomment>Means that the download is currently in progress. %1 will be replaced by the version number of the version that is being downloaded.</extracomment>
-        <translation>MuseScore Studio %1 indiriliyor</translation>
+        <translation>TurkScore %1 indiriliyor</translation>
     </message>
 </context>
 <context>
