@@ -1188,6 +1188,11 @@ void tuneScore(MasterScore* score)
                 } else if (hasCalib) {
                     const double v = noteDir == Dir::Up ? c.up : noteDir == Dir::Down ? c.down : c.stop;
                     cents = v - info.builtin;
+                } else if (info.known && (info.perde.substr(1) == "4" || info.perde.substr(1) == "-4")) {
+                    // Makam: unless the makam says otherwise, ♯ (bakiye diyez) is +5 mandal and the
+                    // slashed flat (bakiye bemol) −5 mandal from the natural (the user, 2026-12-09)
+                    const double fromNatural = (info.perde.substr(1) == "4" ? 5.0 : -5.0) * MANDAL_CENTS;
+                    cents = fromNatural - info.alter * 100.0 - info.builtin;
                 } else if (info.known && info.micro) {
                     cents = info.aeu - info.builtin;               // microtonal perde without calibration
                 }
