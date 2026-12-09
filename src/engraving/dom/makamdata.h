@@ -78,8 +78,9 @@ inline const std::vector<Usul>& usuller()
         { 6,  "Devr-i Hindi", 7,  8,  { { true, 1 }, { false, 1 }, { false, 1 }, { true, 2 }, { false, 2 } }, { 3, 2, 2 } },
         // düüm teek teeek
         { 7,  "Devr-i Turan", 7,  8,  { { true, 2 }, { false, 2 }, { false, 3 } }, { 2, 2, 3 } },
-        // düm teek tek düüm teek: 1+2+1 in one beam, the 16ths in twos of eighths
-        { 8,  "Düyek",        8,  8,  { { true, 1 }, { false, 2 }, { false, 1 }, { true, 2 }, { false, 2 } }, { 4, 2, 2 }, { 2 } },
+        // düm teek tek düüm teek: each stroke its own beam, the 16ths unbroken inside it (the user,
+        // 2026-12-09; it was 4+2+2 with 1+2+1 in one beam)
+        { 8,  "Düyek",        8,  8,  { { true, 1 }, { false, 2 }, { false, 1 }, { true, 2 }, { false, 2 } }, { 1, 2, 1, 2, 2 } },
         // düüüm teek teeek
         { 9,  "Müsemmen",     8,  8,  { { true, 3 }, { false, 2 }, { false, 3 } }, { 3, 2, 3 } },
         // düüm te ke düüm teek tek ("te" a düm): the last three eighths in one beam, the 16ths

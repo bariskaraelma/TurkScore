@@ -90,7 +90,8 @@
             <sigN>8</sigN>
             <sigD>8</sigD>
             <Groups>
-              <Node pos="8" action="272"/>
+              <Node pos="4" action="273"/>
+              <Node pos="12" action="273"/>
               <Node pos="16" action="273"/>
               <Node pos="24" action="273"/>
               <Node pos="10008" action="0"/>
@@ -144,7 +145,8 @@
             <sigN>8</sigN>
             <sigD>8</sigD>
             <Groups>
-              <Node pos="8" action="272"/>
+              <Node pos="4" action="273"/>
+              <Node pos="12" action="273"/>
               <Node pos="16" action="273"/>
               <Node pos="24" action="273"/>
               <Node pos="10008" action="0"/>

@@ -49,12 +49,13 @@ static const AsciiStringView PALETTE_XML_TAG("PaletteBox");
 // Makam: raised when the Makam palettes change, so that palettes saved in the workspace by an
 // earlier version are replaced once by the new default palettes
 static const Settings::Key MAKAM_PALETTE_VERSION_KEY("palette", "makam/paletteVersion");
-static constexpr int MAKAM_PALETTE_VERSION = 12;  // 2: line end in the Layout palette, 3-4: mızrap arrows,
+static constexpr int MAKAM_PALETTE_VERSION = 13;  // 2: line end in the Layout palette, 3-4: mızrap arrows,
                                                   // 5: Sultaniyegâh in a donanım's name, 6: THM donanıms,
                                                   // 7: order of the THM donanıms, 8: THM mark (THM_KEY_MODE),
                                                   // 9: beams and strokes of the usuls (makamRefreshUsulCells),
                                                   // 10: Duyum palette, 11: Duyum ±0 (from the natural),
-                                                  // 12: Duyum glides 0~−4, −4~0
+                                                  // 12: Duyum glides 0~−4, −4~0,
+                                                  // 13: Düyek beams 1+2+1+2+2 (makamRefreshUsulCells)
 // The last version whose THM palette replaces the saved one (it has no cells of the user's own)
 static constexpr int MAKAM_THM_PALETTE_VERSION = 8;
 // The last version whose Duyum palette replaces the saved one (it has no cells of the user's own)
