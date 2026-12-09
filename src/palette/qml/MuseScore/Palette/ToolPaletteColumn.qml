@@ -436,7 +436,7 @@ Item {
             height: 24
             // Makam: the THM palette has no fuller palette of its own (the key signature pool is AEU),
             // nor the Duyum palette (the fingering pool is the fingerings)
-            visible: Boolean(root.paletteIndex) && root.tool !== "thm" && root.tool !== "duyum"
+            visible: Boolean(root.paletteIndex) && root.tool !== "thm" && root.tool !== "duyum" && root.tool !== "duyum-sent"
             text: root.showAll ? "Daha az" : "Daha fazla"
             buttonType: FlatButton.TextOnly
             transparent: true

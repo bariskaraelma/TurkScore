@@ -49,26 +49,40 @@ void tuneScore(MasterScore* score);
 //   A glide mark "0~−4" (from~to): the note holds its first value for the first third of its
 //   length, then glides to the second (Karcığar, Hüzzam: Mi natural down to 4 mandal below).
 //   Its tuning is the first value; playback bends the pitch (NoteRenderer, Fluid sounds).
+//   A mark ending in ¢ counts in cents instead ("+50¢", "0~−67¢", "±0¢"); each mark keeps its own
+//   unit, the Mandal | Sent switch (duyumInCents) only says which unit new marks and the values
+//   on screen take (the user, 2026-12-09).
 //---------------------------------------------------------
 
 inline constexpr double MANDAL_CENTS = 1200.0 / 72.0;
-inline constexpr int DUYUM_MAX = 12;
+inline constexpr int DUYUM_MAX = 12;          // mandal
+inline constexpr int DUYUM_MAX_CENTS = 200;   // the same range in cents
+inline constexpr char16_t CENT_SIGN = 0x00A2; // ¢
 inline constexpr double GLIDE_HOLD = 1.0 / 3.0;   // the part of the note held before the glide
 
 struct DuyumMark {
-    int from = 0;                // mandal from the natural
+    int from = 0;                // from the natural, in the mark's unit
     std::optional<int> to;       // a glide mark: where it glides to
+    bool cents = false;          // the values are cents ("+50¢"), else mandal
+
+    int maxValue() const { return cents ? DUYUM_MAX_CENTS : DUYUM_MAX; }
+    double unitCents() const { return cents ? 1.0 : MANDAL_CENTS; }
+    double fromCents() const { return from * unitCents(); }
+    double toCents() const { return to ? *to * unitCents() : fromCents(); }
 };
 
 // The duyum mark an item is, nullopt if it is not one
 std::optional<DuyumMark> duyumMark(const EngravingItem* item);
 // The mark on a note (the last one), nullopt if it has none
 std::optional<DuyumMark> noteDuyumMark(const Note* note);
-// The value a duyum mark starts at (−DUYUM_MAX … +DUYUM_MAX), nullopt if the item is not one
-std::optional<int> duyumMandal(const EngravingItem* item);
-// "+5", "−2", "±0", "0~−4"
+// The value a duyum mark starts at, in cents from the natural; nullopt if the item is not one
+std::optional<double> duyumCents(const EngravingItem* item);
+// "+5", "−2", "±0", "0~−4"; in cents "+50¢", "±0¢", "0~−67¢"
 QString duyumText(const DuyumMark& mark);
-// Writes a duyum mark's value(s) into the item (a duyum mark), each kept in −DUYUM_MAX … +DUYUM_MAX.
+// The mark in the other unit: mandal to cents is exact to a cent (4 → 67¢), cents to mandal the
+// nearest mandal (50¢ → 3)
+DuyumMark convertDuyum(const DuyumMark& mark, bool toCents);
+// Writes a duyum mark's value(s) into the item (a duyum mark), each kept in ±maxValue of its unit.
 // Undoable; the caller opens and closes the command.
 void setDuyumMark(EngravingItem* item, const DuyumMark& mark);
 
@@ -80,6 +94,12 @@ double soundingMandal(const Note* note);
 // notation view draws them, never printed)
 bool showTuningValues();
 void setShowTuningValues(bool show);
+
+// Makam: the Mandal | Sent switch of the Duyum column, shared with the Makam window (setting
+// makam/unit: "mandal" or "cent"): the unit of new duyum marks, of the Duyum palette shown and of
+// the values on screen
+bool duyumInCents();
+void setDuyumInCents(bool cents);
 
 //---------------------------------------------------------
 //   calibration (Makam window). Values are cents from the written equal-tempered note; the

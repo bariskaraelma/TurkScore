@@ -73,7 +73,7 @@ Item {
             { id: "thm", title: "THM", drawn: "thm",
               description: "Halk müziği (TRT) donanımları yanda açılır: rakam koma sayısıdır (♭2 = 2 koma bemol). Ölçüyü seçip donanıma tıklayın" },
             { id: "duyum", title: "Duyum", drawn: "ear",
-              description: "Notanın duyumunu natürele göre mandalla verir: −2 natürelden 2 mandal pest, +5 natürelden 5 mandal tiz, ±0 natürel (makam akordunun yerine geçer); 0~−4 natürelden başlar, notanın üçte birinden sonra 4 mandal peste kayar. İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
+              description: "Notanın duyumunu natürele göre mandalla verir: −2 natürelden 2 mandal pest, +5 natürelden 5 mandal tiz, ±0 natürel (makam akordunun yerine geçer); 0~−4 natürelden başlar, notanın üçte birinden sonra 4 mandal peste kayar. Sentle de verilebilir (+50¢): Mandal | Sent anahtarı paleti değiştirir. İşareti notaya sürükleyin ya da notaları seçip tıklayın. İşaret soluk görünür, baskıda ve PDF'te çıkmaz" },
             { id: "barline", title: "Ölçü çizgisi", drawn: "barline",
               description: "Ölçü çizgileri" }
         ],
@@ -460,16 +460,20 @@ Item {
         }
 
         // Duyum: show the makam values over the notes, show the invisible duyum marks (grey) or not,
-        // and remove the marks of the selection
-        Grid {
+        // and remove the marks of the selection; under them the Mandal | Sent switch
+        Column {
             id: duyumControls
 
             anchors.top: parent.top
             anchors.topMargin: 6
             anchors.horizontalCenter: parent.horizontalCenter
-            columns: 2
             spacing: root.buttonSpacing
             visible: toolsModel.activeTool === "duyum"
+
+        Grid {
+            anchors.horizontalCenter: parent.horizontalCenter
+            columns: 2
+            spacing: root.buttonSpacing
 
             FlatButton {
                 width: root.buttonSize
@@ -479,7 +483,7 @@ Item {
                 accentButton: toolsModel.showTuning
                 transparent: !accentButton
                 toolTipTitle: "Makam akordunu göster"
-                toolTipDescription: "Her notanın üstüne şu an çaldığı değeri yazar: natürele göre mandal (Segâh −3, Eviç +5). Natürel çalan notalara yazmaz; duyum işaretli notalar mavi. Yalnız ekranda; baskıda ve PDF'te çıkmaz"
+                toolTipDescription: "Her notanın üstüne şu an çaldığı değeri yazar: natürele göre mandal (Segâh −3, Eviç +5) ya da sent (alttaki Mandal | Sent anahtarı). Natürel çalan notalara yazmaz; duyum işaretli notalar mavi. Yalnız ekranda; baskıda ve PDF'te çıkmaz"
                 onClicked: {
                     toolsModel.toggleShowTuning()
                 }
@@ -513,6 +517,36 @@ Item {
             }
         }
 
+        // Mandal | Sent: the unit of new marks (the palette below) and of the values on screen;
+        // shared with the Makam window. A mark keeps its own unit.
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 0
+
+            Repeater {
+                model: [ { cents: false, text: "Mandal" }, { cents: true, text: "Sent" } ]
+
+                FlatButton {
+                    required property var modelData
+
+                    width: Math.max(paletteColumn.width / 2 - 2, root.buttonSize + root.buttonSpacing / 2)
+                    height: 24
+                    text: modelData.text
+                    textFont: ui.theme.bodyFont
+                    accentButton: toolsModel.duyumInCents === modelData.cents
+                    transparent: !accentButton
+                    toolTipTitle: modelData.cents ? "Sent" : "Mandal"
+                    toolTipDescription: "Yeni duyum işaretleri ve notaların üstündeki değerler "
+                                        + (modelData.cents ? "sentle (+50¢)" : "mandalla (+3; 1 mandal = 16,67 sent)")
+                                        + " yazılır. Konmuş işaretler kendi biriminde kalır; seçili işaretin penceresinden çevrilebilir. Makam akordu penceresiyle ortak"
+                    onClicked: {
+                        toolsModel.duyumInCents = modelData.cents
+                    }
+                }
+            }
+        }
+        }
+
         ToolPaletteColumn {
             id: paletteColumn
 
@@ -523,8 +557,10 @@ Item {
             width: implicitWidth
 
             visible: sideColumn.showsPalette
-            tool: sideColumn.showsPalette ? toolsModel.activeTool : ""
-            title: root.toolTitle(tool)
+            // the Duyum tool shows its cent palette when the switch is on Sent
+            tool: !sideColumn.showsPalette ? ""
+                  : toolsModel.activeTool === "duyum" && toolsModel.duyumInCents ? "duyum-sent" : toolsModel.activeTool
+            title: root.toolTitle(toolsModel.activeTool)
         }
     }
 }

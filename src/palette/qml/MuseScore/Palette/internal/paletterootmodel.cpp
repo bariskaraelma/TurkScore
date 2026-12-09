@@ -85,6 +85,7 @@ QVariantList PaletteRootModel::makamToolPalettes(const QString& tool) const
         { "text", { Palette::Type::Text } },
         { "repeat", { Palette::Type::Repeat } },
         { "duyum", { Palette::Type::Fingering } },   // the Duyum palette, told apart by its name
+        { "duyum-sent", { Palette::Type::Fingering } },   // the same in cents (the Sent switch)
     };
 
     QVariantList result;
@@ -103,14 +104,16 @@ QVariantList PaletteRootModel::makamToolPalettes(const QString& tool) const
     // the same for the Duyum palette among the fingering palettes
     const QString thmName = QString::fromUtf8(mu::engraving::makam::THM_PALETTE_NAME);
     const QString duyumName = QString::fromUtf8(mu::engraving::makam::DUYUM_PALETTE_NAME);
+    const QString duyumCentName = QString::fromUtf8(mu::engraving::makam::DUYUM_CENT_PALETTE_NAME);
     for (Palette::Type type : it->second) {
         for (int row = 0; row < model->rowCount(); ++row) {
             const QModelIndex index = model->index(row, 0);
             const QString name = index.data(Qt::DisplayRole).toString();
             const bool isThm = type == Palette::Type::KeySig && name == thmName;
             const bool isDuyum = type == Palette::Type::Fingering && name == duyumName;
+            const bool isDuyumCent = type == Palette::Type::Fingering && name == duyumCentName;
             if (index.data(PaletteTreeModel::PaletteTypeRole).value<Palette::Type>() == type
-                && isThm == (tool == "thm") && isDuyum == (tool == "duyum")) {
+                && isThm == (tool == "thm") && isDuyum == (tool == "duyum") && isDuyumCent == (tool == "duyum-sent")) {
                 result << QVariant::fromValue(index);
                 break;
             }

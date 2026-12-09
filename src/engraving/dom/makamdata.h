@@ -284,6 +284,8 @@ inline constexpr const char* THM_PALETTE_NAME = "THM donanımları";
 // The name of the duyum palette (+n / −n mandal marks, makamtuner.h), which tells it from the
 // Fingerings palette (same type)
 inline constexpr const char* DUYUM_PALETTE_NAME = "Duyum";
+// The same marks in cents ("+50¢"), shown in the Duyum column when its switch is on Sent
+inline constexpr const char* DUYUM_CENT_PALETTE_NAME = "Duyum (sent)";
 
 struct ThmDonanim {
     std::vector<DonanimAcc> acc;    // in the order they are written

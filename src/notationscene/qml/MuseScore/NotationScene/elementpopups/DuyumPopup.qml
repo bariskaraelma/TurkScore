@@ -72,7 +72,7 @@ AbstractElementPopup {
                 step: 1
                 minValue: -duyumModel.maxValue
                 maxValue: duyumModel.maxValue
-                measureUnitsSymbol: "mandal"
+                measureUnitsSymbol: duyumModel.cents ? "sent" : "mandal"
                 validator: IntValidator { bottom: -duyumModel.maxValue; top: duyumModel.maxValue }
 
                 onValueEdited: function(newValue) {
@@ -104,7 +104,7 @@ AbstractElementPopup {
                 step: 1
                 minValue: -duyumModel.maxValue
                 maxValue: duyumModel.maxValue
-                measureUnitsSymbol: "mandal"
+                measureUnitsSymbol: duyumModel.cents ? "sent" : "mandal"
                 validator: IntValidator { bottom: -duyumModel.maxValue; top: duyumModel.maxValue }
 
                 onValueEdited: function(newValue) {
@@ -112,6 +112,39 @@ AbstractElementPopup {
                 }
                 onAccepted: root.close()
                 onEscaped: root.close()
+            }
+        }
+
+        // the mark's unit: a click converts it (mandal to cents exactly, cents to the nearest mandal)
+        RowLayout {
+            spacing: 8
+
+            StyledTextLabel {
+                text: "Birim"
+                font: ui.theme.bodyBoldFont
+            }
+
+            Repeater {
+                model: [ { cents: false, text: "Mandal" }, { cents: true, text: "Sent" } ]
+
+                FlatButton {
+                    required property var modelData
+                    required property int index
+
+                    Layout.preferredWidth: 72
+                    Layout.preferredHeight: 26
+                    text: modelData.text
+                    accentButton: duyumModel.cents === modelData.cents
+                    transparent: !accentButton
+
+                    navigation.name: "DuyumUnit" + modelData.text
+                    navigation.panel: duyumNavPanel
+                    navigation.order: 4 + index
+
+                    onClicked: {
+                        duyumModel.cents = modelData.cents
+                    }
+                }
             }
         }
 

@@ -233,6 +233,7 @@ const char* const FALLBACK_MAKAM = "ussak";
 const muse::Settings::Key CALIBRATION_KEY("makam", "makam/calibration");
 const muse::Settings::Key YEDEN_KEY("makam", "makam/yedenSegah");
 const muse::Settings::Key SHOW_TUNING_KEY("makam", "makam/showTuning");
+const muse::Settings::Key UNIT_KEY("makam", "makam/unit");   // "mandal" or "cent", as the Makam window
 
 const MakamDef* makamById(const std::string& id)
 {
@@ -906,14 +907,14 @@ std::vector<Marker> scoreMarkers(MasterScore* score, const Voices& voices)
 
 const char* const LETTER_NAMES[] = { "Do", "Re", "Mi", "Fa", "Sol", "La", "Si" };
 
-// Makam: the duyum mark of a note, in mandal from the natural. Only the last mark put on the
+// Makam: the duyum mark of a note, in cents from the natural. Only the last mark put on the
 // note stays (a new one from the palette replaces the old), and it is always invisible: it is
 // never printed.
-std::optional<int> noteDuyum(Note* note)
+std::optional<double> noteDuyum(Note* note)
 {
     std::vector<EngravingItem*> marks;
     for (EngravingItem* e : note->el()) {
-        if (duyumMandal(e)) {
+        if (duyumCents(e)) {
             marks.push_back(e);
         }
     }
@@ -927,17 +928,17 @@ std::optional<int> noteDuyum(Note* note)
     if (mark->visible()) {
         mark->undoChangeProperty(Pid::VISIBLE, false);
     }
-    return duyumMandal(mark);
+    return duyumCents(mark);
 }
 }
 
 //---------------------------------------------------------
-//   duyumMandal
+//   duyumCents
 //---------------------------------------------------------
 
 namespace {
 // One value of a duyum mark: "+5", "−2", "-2", "±0"; a bare number ("0", "4") only inside a glide
-std::optional<int> duyumValue(const QString& part, bool bareAllowed)
+std::optional<int> duyumValue(const QString& part, bool bareAllowed, int max)
 {
     const QString text = part.trimmed();
     if (text.isEmpty()) {
@@ -959,7 +960,7 @@ std::optional<int> duyumValue(const QString& part, bool bareAllowed)
     }
     bool ok = false;
     const int n = digits.toInt(&ok);
-    if (!ok || digits.isEmpty() || n < 0 || n > DUYUM_MAX || (sign == 0 && n != 0)) {
+    if (!ok || digits.isEmpty() || n < 0 || n > max || (sign == 0 && n != 0)) {
         return std::nullopt;
     }
     return sign * n;
@@ -979,25 +980,31 @@ std::optional<DuyumMark> duyumMark(const EngravingItem* item)
     if (!item || !item->isFingering()) {
         return std::nullopt;
     }
-    const QString text = toTextBase(item)->plainText().toQString().trimmed();
+    QString text = toTextBase(item)->plainText().toQString().trimmed();
+    // "+50¢": cents
+    const bool cents = text.endsWith(QChar(CENT_SIGN));
+    if (cents) {
+        text = text.chopped(1).trimmed();
+    }
+    const int max = cents ? DUYUM_MAX_CENTS : DUYUM_MAX;
     static const QRegularExpression GLIDE(QString::fromUtf8("[~∼〜]"));   // ~ ∼ 〜
     const QStringList parts = text.split(GLIDE);
     if (parts.size() == 2) {
-        const std::optional<int> from = duyumValue(parts.at(0), true);
-        const std::optional<int> to = duyumValue(parts.at(1), true);
+        const std::optional<int> from = duyumValue(parts.at(0), true, max);
+        const std::optional<int> to = duyumValue(parts.at(1), true, max);
         if (!from || !to) {
             return std::nullopt;
         }
-        return DuyumMark { *from, *to };
+        return DuyumMark { *from, *to, cents };
     }
     if (parts.size() != 1 || text.size() < 2) {
         return std::nullopt;
     }
-    const std::optional<int> value = duyumValue(text, false);
+    const std::optional<int> value = duyumValue(text, false, max);
     if (!value) {
         return std::nullopt;
     }
-    return DuyumMark { *value, std::nullopt };
+    return DuyumMark { *value, std::nullopt, cents };
 }
 
 std::optional<DuyumMark> noteDuyumMark(const Note* note)
@@ -1011,18 +1018,36 @@ std::optional<DuyumMark> noteDuyumMark(const Note* note)
     return result;
 }
 
-std::optional<int> duyumMandal(const EngravingItem* item)
+std::optional<double> duyumCents(const EngravingItem* item)
 {
     const std::optional<DuyumMark> mark = duyumMark(item);
-    return mark ? std::optional<int>(mark->from) : std::nullopt;
+    return mark ? std::optional<double>(mark->fromCents()) : std::nullopt;
 }
 
 QString duyumText(const DuyumMark& mark)
 {
+    const QString unit = mark.cents ? QString(QChar(CENT_SIGN)) : QString();
     if (mark.to) {
-        return duyumValueText(mark.from, true) + "~" + duyumValueText(*mark.to, true);
+        return duyumValueText(mark.from, true) + "~" + duyumValueText(*mark.to, true) + unit;
     }
-    return duyumValueText(mark.from, false);
+    return duyumValueText(mark.from, false) + unit;
+}
+
+DuyumMark convertDuyum(const DuyumMark& mark, bool toCents)
+{
+    if (mark.cents == toCents) {
+        return mark;
+    }
+    const auto convert = [toCents](int value) {
+        return static_cast<int>(std::lround(toCents ? value * MANDAL_CENTS : value / MANDAL_CENTS));
+    };
+    DuyumMark result;
+    result.cents = toCents;
+    result.from = std::clamp(convert(mark.from), -result.maxValue(), result.maxValue());
+    if (mark.to) {
+        result.to = std::clamp(convert(*mark.to), -result.maxValue(), result.maxValue());
+    }
+    return result;
 }
 
 void setDuyumMark(EngravingItem* item, const DuyumMark& mark)
@@ -1031,9 +1056,9 @@ void setDuyumMark(EngravingItem* item, const DuyumMark& mark)
         return;
     }
     DuyumMark m = mark;
-    m.from = std::clamp(m.from, -DUYUM_MAX, DUYUM_MAX);
+    m.from = std::clamp(m.from, -m.maxValue(), m.maxValue());
     if (m.to) {
-        m.to = std::clamp(*m.to, -DUYUM_MAX, DUYUM_MAX);
+        m.to = std::clamp(*m.to, -m.maxValue(), m.maxValue());
     }
     const String text = String::fromQString(duyumText(m));
     if (toTextBase(item)->xmlText() != text) {
@@ -1060,6 +1085,17 @@ bool showTuningValues()
 void setShowTuningValues(bool show)
 {
     muse::settings()->setSharedValue(SHOW_TUNING_KEY, muse::Val(show));
+}
+
+bool duyumInCents()
+{
+    const muse::Val unit = muse::settings()->value(UNIT_KEY);
+    return !unit.isNull() && unit.toString() == "cent";
+}
+
+void setDuyumInCents(bool cents)
+{
+    muse::settings()->setSharedValue(UNIT_KEY, muse::Val(std::string(cents ? "cent" : "mandal")));
 }
 
 //---------------------------------------------------------
@@ -1093,10 +1129,10 @@ void tuneScore(MasterScore* score)
                 Calib c;
                 const bool hasSegah = info.known && calibOf(makam, "B-1", segah);
                 const bool hasCalib = info.known && calibOf(makam, info.perde, c);
-                // Makam: a duyum mark sets the note's value in mandal from the natural, in place
-                // of the makam tuning
-                if (const std::optional<int> duyum = noteDuyum(notes[n])) {
-                    cents = *duyum * MANDAL_CENTS - info.alter * 100.0 - notes[n]->centOffset();
+                // Makam: a duyum mark sets the note's value from the natural (mandal or cents), in
+                // place of the makam tuning
+                if (const std::optional<double> duyum = noteDuyum(notes[n])) {
+                    cents = *duyum - info.alter * 100.0 - notes[n]->centOffset();
                     cents = std::round(cents * 100.0) / 100.0;
                     Note* note = notes[n];
                     if (std::abs(note->tuning() - cents) > 0.005) {

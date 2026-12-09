@@ -42,7 +42,24 @@ int DuyumPopupModel::to() const
 
 int DuyumPopupModel::maxValue() const
 {
-    return mu::engraving::makam::DUYUM_MAX;
+    return cents() ? mu::engraving::makam::DUYUM_MAX_CENTS : mu::engraving::makam::DUYUM_MAX;
+}
+
+bool DuyumPopupModel::cents() const
+{
+    const auto mark = mu::engraving::makam::duyumMark(m_item);
+    return mark && mark->cents;
+}
+
+void DuyumPopupModel::setCents(bool cents)
+{
+    const auto mark = mu::engraving::makam::duyumMark(m_item);
+    if (!mark || mark->cents == cents) {
+        return;
+    }
+    // mandal to cents exactly (4 → 67¢), cents to the nearest mandal (50¢ → 3)
+    const mu::engraving::makam::DuyumMark converted = mu::engraving::makam::convertDuyum(*mark, cents);
+    write(converted.from, converted.to, cents);
 }
 
 void DuyumPopupModel::setIsGlide(bool glide)
@@ -51,12 +68,12 @@ void DuyumPopupModel::setIsGlide(bool glide)
         return;
     }
     // a glide starts where the mark is and ends there too, until its end is changed
-    write(from(), glide ? std::optional<int>(from()) : std::nullopt);
+    write(from(), glide ? std::optional<int>(from()) : std::nullopt, cents());
 }
 
 void DuyumPopupModel::setFrom(int value)
 {
-    write(value, isGlide() ? std::optional<int>(to()) : std::nullopt);
+    write(value, isGlide() ? std::optional<int>(to()) : std::nullopt, cents());
 }
 
 void DuyumPopupModel::setTo(int value)
@@ -64,17 +81,17 @@ void DuyumPopupModel::setTo(int value)
     if (!isGlide()) {
         return;
     }
-    write(from(), value);
+    write(from(), value, cents());
 }
 
-void DuyumPopupModel::write(int from, std::optional<int> to)
+void DuyumPopupModel::write(int from, std::optional<int> to, bool cents)
 {
     if (!m_item || !mu::engraving::makam::duyumMark(m_item)) {
         return;
     }
 
     beginCommand(muse::TranslatableString("undoableAction", "Edit duyum"));
-    mu::engraving::makam::setDuyumMark(m_item, mu::engraving::makam::DuyumMark { from, to });
+    mu::engraving::makam::setDuyumMark(m_item, mu::engraving::makam::DuyumMark { from, to, cents });
     endCommand();
     updateNotation();
     updateItemRect();

@@ -53,6 +53,9 @@ class MakamToolsModel : public QObject, public muse::Contextable, public muse::a
     Q_PROPERTY(bool showInvisible READ showInvisible NOTIFY showInvisibleChanged)
     //! the makam values (mandal from the natural) are drawn over the notes on screen
     Q_PROPERTY(bool showTuning READ showTuning NOTIFY showTuningChanged)
+    //! the Mandal | Sent switch of the Duyum column (makam/unit, shared with the Makam window):
+    //! the unit of new duyum marks (its palette) and of the values on screen
+    Q_PROPERTY(bool duyumInCents READ duyumInCents WRITE setDuyumInCents NOTIFY duyumInCentsChanged)
 
     muse::GlobalInject<INotationConfiguration> notationConfiguration;
     muse::GlobalInject<engraving::IEngravingFontsProvider> engravingFonts;
@@ -74,6 +77,8 @@ public:
     bool speedy() const;
     bool showInvisible() const;
     bool showTuning() const;
+    bool duyumInCents() const;
+    void setDuyumInCents(bool cents);
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void selectTool(const QString& tool);   // a click on a tool button
@@ -95,6 +100,7 @@ signals:
     void speedyChanged();
     void showInvisibleChanged();
     void showTuningChanged();
+    void duyumInCentsChanged();
 
 private:
     void onNotationChanged();

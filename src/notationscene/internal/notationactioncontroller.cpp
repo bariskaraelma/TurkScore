@@ -1166,7 +1166,7 @@ void NotationActionController::move(MoveDirection direction, bool quickly)
         if (!quickly && selectedElement && selectedElement->isLyrics()) {
             interaction->moveLyrics(direction);
         } else if (!quickly && stepDuyumMark(direction)) {
-            // Makam: ↑/↓ on a duyum mark change its value by one mandal (a glide mark: its end)
+            // Makam: ↑/↓ on a duyum mark change its value by one step, a mandal or a cent (a glide mark: its end)
         } else if (selectedElement && (selectedElement->isTextBase() || selectedElement->isArticulationFamily())) {
             interaction->nudge(direction, quickly);
         } else if (selectedElement && selectedElement->hasGrips() && interaction->isGripEditStarted()) {
@@ -1727,7 +1727,7 @@ void NotationActionController::startEditSelectedElement(const ActionData& args)
     }
 }
 
-// Makam: ↑/↓ on a selected duyum mark: its value one mandal up or down (a glide mark: its end)
+// Makam: ↑/↓ on a selected duyum mark: its value one step (a mandal or a cent, its own unit) up or down (a glide mark: its end)
 bool NotationActionController::stepDuyumMark(MoveDirection direction)
 {
     INotationPtr notation = currentNotation();

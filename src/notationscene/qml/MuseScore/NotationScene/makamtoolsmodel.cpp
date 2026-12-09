@@ -166,6 +166,19 @@ void MakamToolsModel::toggleShowTuning()
     emit showTuningChanged();
 }
 
+bool MakamToolsModel::duyumInCents() const
+{
+    return engraving::makam::duyumInCents();
+}
+
+void MakamToolsModel::setDuyumInCents(bool cents)
+{
+    if (cents == duyumInCents()) {
+        return;
+    }
+    engraving::makam::setDuyumInCents(cents);   // emits duyumInCentsChanged (see load)
+}
+
 int MakamToolsModel::removeDuyum()
 {
     INotationPtr notation = globalContext()->currentNotation();
@@ -178,7 +191,7 @@ int MakamToolsModel::removeDuyum()
     std::vector<engraving::EngravingItem*> marks;
     std::set<engraving::EngravingItem*> seen;
     auto take = [&](engraving::EngravingItem* e) {
-        if (engraving::makam::duyumMandal(e) && seen.insert(e).second) {
+        if (engraving::makam::duyumCents(e) && seen.insert(e).second) {
             marks.push_back(e);
         }
     };
@@ -219,6 +232,11 @@ void MakamToolsModel::load()
             m_finaleMode = finale;
             emit finaleModeChanged();
         }
+    });
+
+    // the unit may change in the Makam window too
+    muse::settings()->valueChanged(muse::Settings::Key("makam", "makam/unit")).onReceive(this, [this](const muse::Val&) {
+        emit duyumInCentsChanged();
     });
 
     globalContext()->currentNotationChanged().onNotify(this, [this]() {

@@ -764,6 +764,7 @@ void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, c
         return;
     }
     const bool marksShown = notation()->interaction()->scoreConfig().isShowInvisibleElements;
+    const bool inCents = engraving::makam::duyumInCents();
     const Color grey(128, 128, 128);
     const Color blue(40, 110, 200);
 
@@ -794,15 +795,17 @@ void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, c
                     if (marked && marksShown) {
                         continue;   // the grey mark says it
                     }
+                    // in the unit of the Mandal | Sent switch: "−2", "0~−4" or "−33¢", "0~−67¢"
                     QString qtext;
                     if (marked) {
-                        qtext = engraving::makam::duyumText(*mark);   // "−2", "0~−4"
+                        qtext = engraving::makam::duyumText(engraving::makam::convertDuyum(*mark, inCents));
                     } else {
-                        const int value = static_cast<int>(std::lround(engraving::makam::soundingMandal(note)));
+                        const double mandal = engraving::makam::soundingMandal(note);
+                        const int value = static_cast<int>(std::lround(inCents ? mandal * engraving::makam::MANDAL_CENTS : mandal));
                         if (value == 0) {
                             continue;
                         }
-                        qtext = engraving::makam::duyumText({ value, std::nullopt });
+                        qtext = engraving::makam::duyumText({ value, std::nullopt, inCents });
                     }
                     const String text = String::fromQString(qtext);
 
@@ -831,6 +834,10 @@ void AbstractNotationPaintView::onNotationSetup()
 
     // Makam: the makam values over the notes are shown or hidden (Duyum tool)
     muse::settings()->valueChanged(muse::Settings::Key("makam", "makam/showTuning")).onReceive(this, [this](const muse::Val&) {
+        scheduleRedraw();
+    });
+    // ... and in mandal or cents (the Mandal | Sent switch)
+    muse::settings()->valueChanged(muse::Settings::Key("makam", "makam/unit")).onReceive(this, [this](const muse::Val&) {
         scheduleRedraw();
     });
 

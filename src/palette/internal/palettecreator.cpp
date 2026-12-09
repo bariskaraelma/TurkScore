@@ -186,6 +186,7 @@ PaletteTreePtr PaletteCreator::newDefaultPaletteTree()
     defaultPalette->append(newKeySigPalette());
     defaultPalette->append(newThmKeySigPalette());   // Makam
     defaultPalette->append(newDuyumPalette());       // Makam
+    defaultPalette->append(newDuyumPalette(true));   // Makam: in cents
     defaultPalette->append(newTimePalette(true));
     defaultPalette->append(newTempoPalette(true));
     defaultPalette->append(newAccidentalsPalette(true));
@@ -324,33 +325,40 @@ PalettePtr PaletteCreator::newThmKeySigPalette()
 // Makam: the duyum marks, for the Duyum tool: a note with "−2" sounds 2 mandal below the natural
 // of its written note, one with "+5" 5 mandal above it, "±0" at the natural, in place of its
 // makam tuning (makamtuner.h); "0~−4" glides. The marks are fingerings, kept invisible on the score (grey on
-// screen, never printed); the cells show them black.
-PalettePtr PaletteCreator::newDuyumPalette()
+// screen, never printed); the cells show them black. In cents (the Sent palette): +10¢ … +60¢,
+// −10¢ … −60¢, the glides 0~−67¢ / −67~0¢ (4 mandal) and ±0¢.
+PalettePtr PaletteCreator::newDuyumPalette(bool cents)
 {
     PalettePtr sp = std::make_shared<Palette>(iocContext(), Palette::Type::Fingering);
-    sp->setName(QString::fromUtf8(makam::DUYUM_PALETTE_NAME));
+    sp->setName(QString::fromUtf8(cents ? makam::DUYUM_CENT_PALETTE_NAME : makam::DUYUM_PALETTE_NAME));
+    const QString cent = cents ? QString(QChar(0x00A2))   /* ¢, makam::CENT_SIGN */ : QString();
     sp->setMag(1.3);
     sp->setGridSize(38, 30);
     sp->setDrawGrid(true);
 
+    const int step = cents ? 10 : 1;
+    const char* unit = cents ? "sent" : "mandal";
     for (int n = 1; n <= 6; ++n) {
         for (int sign : { 1, -1 }) {
             auto f = makeElement<Fingering>(gpaletteScore);
-            f->setXmlText(QString(sign > 0 ? QChar(u'+') : QChar(0x2212)) + QString::number(n));
-            sp->appendElement(f, QString::fromUtf8("Natürelden %1 mandal %2").arg(n).arg(sign > 0 ? "tiz" : "pest"));
+            f->setXmlText(QString(sign > 0 ? QChar(u'+') : QChar(0x2212)) + QString::number(n * step) + cent);
+            sp->appendElement(f, QString::fromUtf8("Natürelden %1 %2 %3").arg(n * step).arg(unit).arg(sign > 0 ? "tiz" : "pest"));
         }
     }
 
-    // glides (Karcığar, Hüzzam): from the natural down 4 mandal, and back up
-    for (const char* glide : { "0~−4", "−4~0" }) {
+    // glides (Karcığar, Hüzzam): from the natural down 4 mandal (67 cents), and back up
+    const QString down = QString::number(cents ? 67 : 4);
+    const QString minus = QString(QChar(0x2212));
+    for (bool fromNatural : { true, false }) {
         auto f = makeElement<Fingering>(gpaletteScore);
-        f->setXmlText(QString::fromUtf8(glide));
-        sp->appendElement(f, QString::fromUtf8(glide[0] == '0' ? "Natürelden 4 mandal peste kayış" : "4 mandal pestten natürele kayış"));
+        f->setXmlText((fromNatural ? "0~" + minus + down : minus + down + "~0") + cent);
+        sp->appendElement(f, QString::fromUtf8(fromNatural ? "Natürelden %1 %2 peste kayış" : "%1 %2 pestten natürele kayış")
+                          .arg(down).arg(unit));
     }
 
     // last, so the two columns stay + | − (the cells run in rows of two)
     auto natural = makeElement<Fingering>(gpaletteScore);
-    natural->setXmlText(QString(QChar(0x00B1)) + "0");
+    natural->setXmlText(QString(QChar(0x00B1)) + "0" + cent);
     sp->appendElement(natural, QString::fromUtf8("Natürel"));
 
     return sp;

@@ -19,7 +19,9 @@ class DuyumPopupModel : public AbstractElementPopupModel
     Q_PROPERTY(bool isGlide READ isGlide WRITE setIsGlide NOTIFY valuesChanged)
     Q_PROPERTY(int from READ from WRITE setFrom NOTIFY valuesChanged)
     Q_PROPERTY(int to READ to WRITE setTo NOTIFY valuesChanged)
-    Q_PROPERTY(int maxValue READ maxValue CONSTANT)
+    Q_PROPERTY(int maxValue READ maxValue NOTIFY valuesChanged)
+    //! the mark counts in cents ("+50¢"), else in mandal; setting it converts the mark
+    Q_PROPERTY(bool cents READ cents WRITE setCents NOTIFY valuesChanged)
 
     QML_ELEMENT
 
@@ -32,16 +34,18 @@ public:
     int from() const;
     int to() const;
     int maxValue() const;
+    bool cents() const;
 
 public slots:
     void setIsGlide(bool glide);
     void setFrom(int value);
     void setTo(int value);
+    void setCents(bool cents);
 
 signals:
     void valuesChanged();
 
 private:
-    void write(int from, std::optional<int> to);
+    void write(int from, std::optional<int> to, bool cents);
 };
 }

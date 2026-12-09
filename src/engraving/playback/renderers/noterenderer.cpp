@@ -145,7 +145,7 @@ void NoteRenderer::render(const Note* note, const RenderingContext& ctx, mpe::Pl
     // Makam: a glide mark ("0~−4", makamtuner.h): the note holds its first value (its tuning) for
     // the first third, then bends to the second value by the end (of the tied notes too)
     if (const std::optional<makam::DuyumMark> mark = makam::noteDuyumMark(note); mark && mark->to && *mark->to != mark->from) {
-        const double cents = (*mark->to - mark->from) * makam::MANDAL_CENTS;
+        const double cents = mark->toCents() - mark->fromCents();
         const mpe::pitch_level_t offset = static_cast<mpe::pitch_level_t>(std::lround(cents / 100.0 * mpe::PITCH_LEVEL_STEP));
         const mpe::percentage_t hold = static_cast<mpe::percentage_t>(mpe::HUNDRED_PERCENT * makam::GLIDE_HOLD);
 
