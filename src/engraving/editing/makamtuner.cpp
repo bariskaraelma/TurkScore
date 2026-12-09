@@ -89,7 +89,7 @@ const std::vector<MakamDef>& makamlar()
     static const std::vector<MakamDef> list {
         { "ussak", "Uşşak",
           { "ussak" },
-          { { "B-1", { -50.0, -66.67, -50.0 } } },
+          { { "B-1", { -50.0, -66.67, -16.67 } } },
           { { "B-1" } },
           "A0", 71.9 },
         { "rast", "Rast",
@@ -109,14 +109,14 @@ const std::vector<MakamDef>& makamlar()
           "A0", 74.1 },
         { "huseyni", "Hüseyni",
           { "huseyni" },
-          { { "B-1", { -33.33, -50.0, -33.33 } }, { "F4", { -33.33, -50.0, -33.33 } } },
+          { { "B-1", { -33.33, -50.0, -16.67 } }, { "F4", { -33.33, -50.0, -33.33 } } },
           { { "B-1", "F4" } },
           "A0", 75.5 },
         // Nevâ (the user, 2026-12-09): Si −2 mandal going up, −3 going down; every ♯ (Fa, Do, Mi,
         // La) +5. Same donanım and seyir as Hüseyni, which stays first when the makam is guessed
         { "neva", "Nevâ",
           { "neva" },
-          { { "B-1", { -33.33, -50.0, -33.33 } }, { "F4", { -16.67, -16.67, -16.67 } }, { "C4", { -16.67, -16.67, -16.67 } },
+          { { "B-1", { -33.33, -50.0, -16.67 } }, { "F4", { -16.67, -16.67, -16.67 } }, { "C4", { -16.67, -16.67, -16.67 } },
             { "E4", { -16.67, -16.67, -16.67 } }, { "A4", { -16.67, -16.67, -16.67 } } },
           { { "B-1", "F4" } },
           "A0", 75.5 },
@@ -127,7 +127,7 @@ const std::vector<MakamDef>& makamlar()
           "B-1", 73.3 },
         { "saba", "Saba",
           { "saba" },
-          { { "B-1", { -33.33, -50.0, -33.33 } }, { "D-4", { -66.67, -66.67, -66.67 } } },
+          { { "B-1", { -33.33, -50.0, -16.67 } }, { "D-4", { -66.67, -66.67, -66.67 } } },
           { { "B-1", "D-4" } },
           "A0", 71.9 },
         { "nihavend", "Nihavend",
@@ -147,7 +147,7 @@ const std::vector<MakamDef>& makamlar()
           "A0", 78.9 },
         { "muhayyer", "Muhayyer",
           { "muhayyer" },
-          { { "B-1", { -33.33, -50.0, -33.33 } }, { "F4", { -33.33, -50.0, -33.33 } } },
+          { { "B-1", { -33.33, -50.0, -16.67 } }, { "F4", { -33.33, -50.0, -33.33 } } },
           { { "B-1", "F4" } },
           "A0", 78.5 },
         { "acemkurdi", "Acemkürdi",
@@ -157,7 +157,7 @@ const std::vector<MakamDef>& makamlar()
           "A0", 76.5 },
         { "bayati", "Bayati",
           { "bayati", "beyati" },
-          { { "B-1", { -50.0, -66.67, -50.0 } } },
+          { { "B-1", { -50.0, -66.67, -16.67 } } },
           { { "B-1" } },
           "A0", 73.8 },
         { "evic", "Eviç",
@@ -217,7 +217,7 @@ const std::vector<MakamDef>& makamlar()
           "E0", 76.0 },
         { "karcigar", "Karcığar",
           { "karcigar" },
-          { { "B-1", { -50.0, -50.0, -50.0 } }, { "E-4", { -50.0, -66.67, -50.0 } }, { "F4", { -33.33, -33.33, -33.33 } } },   // Si −3 mandal (the user, 2026-12-05)
+          { { "B-1", { -50.0, -50.0, -16.67 } }, { "E-4", { -50.0, -66.67, -50.0 } }, { "F4", { -33.33, -33.33, -33.33 } } },   // Si −3 mandal (the user, 2026-12-05)
           { { "B-1", "E-4", "F4" } },
           "A0", 74.5 },
         { "suzinak", "Suzinak",
@@ -227,7 +227,7 @@ const std::vector<MakamDef>& makamlar()
           "G0", 73.3 },
         { "hicazkar", "Hicazkâr",
           { "hicazkar" },
-          { { "A-4", { -83.33, -83.33, -83.33 } }, { "B-1", { 0.0, -16.67, 0.0 } }, { "E-4", { -83.33, -66.67, -83.33 } }, { "F4", { 0.0, -16.67, 0.0 } } },
+          { { "A-4", { -83.33, -83.33, -83.33 } }, { "B-1", { 0.0, -16.67, -16.67 } }, { "E-4", { -83.33, -66.67, -83.33 } }, { "F4", { 0.0, -16.67, 0.0 } } },
           { { "A-4", "B-1", "E-4", "F4" } },
           "G0", 77.5 },
     };
@@ -236,6 +236,7 @@ const std::vector<MakamDef>& makamlar()
 
 constexpr double KOMA = 1200.0 / 53.0;
 constexpr double DEFAULT_YEDEN_SEGAH = -16.67;    // Segah while La♯ (yeden) is active, cents from Si
+constexpr double SEGAH_KALIS = -16.67;            // Segah held (a kalış), −1 mandal from Si, every makam
 const char* const FALLBACK_MAKAM = "ussak";
 
 const muse::Settings::Key CALIBRATION_KEY("makam", "makam/calibration");
@@ -639,7 +640,7 @@ struct Event {
     double pos = -1000.0;
 };
 
-bool isDurak(const Chord* chord)
+bool isDurak(const Chord* chord, const Fraction& minLength = Fraction(1, 2))
 {
     if (!chord || chord->noteType() != NoteType::NORMAL || chord->notes().empty()) {
         return false;
@@ -652,7 +653,7 @@ bool isDurak(const Chord* chord)
     }
     const Fraction start = first->chord()->tick();
     const Fraction end = last->chord()->tick() + last->chord()->actualTicks();
-    return end - start >= Fraction(1, 2);
+    return end - start >= minLength;
 }
 
 enum class Dir {
@@ -1144,6 +1145,9 @@ void tuneScore(MasterScore* score)
             Event& ev = events[i];
             const MakamDef* makam = makamAt(markers, ev.tick);
             const Dir dir = isDurak(ev.chord) ? Dir::Stop : directionAt(events, i);
+            // Makam: a Segah (Si koma bemol) of a quarter or longer is a kalış too, −1 mandal in
+            // every makam (the stop value of B-1; the user, 2026-12-09)
+            const bool segahKalis = isDurak(ev.chord, Fraction(1, 4));
             const std::vector<Note*>& notes = ev.chord->notes();
             for (size_t n = 0; n < notes.size() && n < ev.infos.size(); ++n) {
                 const NoteInfo& info = ev.infos[n];
@@ -1152,6 +1156,7 @@ void tuneScore(MasterScore* score)
                 Calib c;
                 const bool hasSegah = info.known && calibOf(makam, "B-1", segah);
                 const bool hasCalib = info.known && calibOf(makam, info.perde, c);
+                const Dir noteDir = (info.perde == "B-1" && segahKalis) ? Dir::Stop : dir;
                 // Makam: a duyum mark sets the note's value from the natural (mandal or cents), in
                 // place of the makam tuning
                 if (const std::optional<double> duyum = noteDuyum(notes[n])) {
@@ -1175,8 +1180,12 @@ void tuneScore(MasterScore* score)
                 }
                 if (hasSegah && (info.perde == "A4" || (info.perde == "B-1" && yeden[i]))) {
                     cents = yedenSegah - info.builtin;             // yedenli Segah, La♯ 6 mandal below it
+                } else if (info.known && info.perde == "B-1" && noteDir == Dir::Stop) {
+                    // Makam: a Segah kalış is −1 mandal in every makam, whatever the calibration
+                    // (the user, 2026-12-09)
+                    cents = SEGAH_KALIS - info.builtin;
                 } else if (hasCalib) {
-                    const double v = dir == Dir::Up ? c.up : dir == Dir::Down ? c.down : c.stop;
+                    const double v = noteDir == Dir::Up ? c.up : noteDir == Dir::Down ? c.down : c.stop;
                     cents = v - info.builtin;
                 } else if (info.known && info.micro) {
                     cents = info.aeu - info.builtin;               // microtonal perde without calibration
