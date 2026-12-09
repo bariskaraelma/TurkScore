@@ -34,6 +34,9 @@
 #include "actions/actiontypes.h"
 #include "engraving/dom/shadownote.h"
 #include "engraving/dom/chord.h"            // Makam: tuning values
+#include "engraving/dom/beam.h"
+#include "engraving/dom/hook.h"
+#include "engraving/dom/stem.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
@@ -817,8 +820,22 @@ void AbstractNotationPaintView::paintMakamTuning(muse::draw::Painter* painter, c
                     painter->setFont(font);
                     painter->setPen(marked ? blue : grey);
 
+                    // above the staff, the note, and an up stem with its beam or hook (the user,
+                    // 2026-12-09: the values ran into the stems); a beam's top is the same for
+                    // all its notes, so their values stand in one line
                     const RectF head = note->canvasBoundingRect();
-                    const double top = std::min(system->staffCanvasYpage(staffIdx), head.top());
+                    double top = std::min(system->staffCanvasYpage(staffIdx), head.top());
+                    if (chord->up()) {
+                        if (const engraving::Stem* stem = chord->stem()) {
+                            top = std::min(top, stem->canvasBoundingRect().top());
+                        }
+                        if (const engraving::Beam* beam = chord->beam()) {
+                            top = std::min(top, beam->canvasBoundingRect().top());
+                        }
+                        if (const engraving::Hook* hook = chord->hook()) {
+                            top = std::min(top, hook->canvasBoundingRect().top());
+                        }
+                    }
                     const double bottom = top - 0.4 * sp - (notes.size() - 1 - i) * 1.2 * sp;
                     const double x = head.center().x();
                     painter->drawText(RectF(x - 2 * sp, bottom - 2 * sp, 4 * sp, 2 * sp), AlignHCenter | AlignBottom, text);
