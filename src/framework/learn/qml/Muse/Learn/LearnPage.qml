@@ -281,29 +281,23 @@ FocusScope {
         }
         */
 
-        ClassesPage {
+        // Makam: the Classes tab is kept for future notation-writing lessons; the original
+        // classes page (Marc Sabatella) is not shown
+        Item {
             id: classesComp
 
             visible: pageModel.classesEnabled()
 
-            property var author: pageModel.classesAuthor()
-
-            authorName: author.name
-            authorPosition: author.position
-            authorRole: author.role
-            authorDescription: author.description
-            authorAvatarUrl: author.avatarUrl
-            authorOrganizationName: author.organizationName
-            authorOrganizationUrl: author.organizationUrl
-
-            backgroundColor: root.color
-
-            navigation.section: navSec
-            navigation.order: 5
-            navigation.name: "LearnClasses"
-            navigation.accessible.name: qsTrc("learn", "Classes") + navigation.directionInfo
-
-            sideMargin: prv.sideMargin
+            StyledTextLabel {
+                anchors.left: parent.left
+                anchors.leftMargin: prv.sideMargin
+                anchors.right: parent.right
+                anchors.rightMargin: prv.sideMargin
+                text: "Nota yazma eğitimi yakında burada olacak."
+                horizontalAlignment: Text.AlignLeft
+                wrapMode: Text.WordWrap
+                opacity: 0.85
+            }
         }
     }
 }
