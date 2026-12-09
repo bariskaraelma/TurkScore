@@ -130,9 +130,10 @@ const std::vector<MakamDef>& makamlar()
           { { "B-1", { -33.33, -50.0, -16.67 } }, { "D-4", { -66.67, -66.67, -66.67 } } },
           { { "B-1", "D-4" } },
           "A0", 71.9 },
+        // Nihavend (the user, 2026-12-09): Fa♯ +5 (Eviç); as yeden, going up (to Sol, the karar) +6
         { "nihavend", "Nihavend",
           { "nihavend", "nihavent" },
-          {  },
+          { { "F4", { 0.0, -16.67, -16.67 } } },
           { { "B-5", "E-5" } },
           "G0", 72.5 },
         { "kurdi", "Kürdi",
