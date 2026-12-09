@@ -794,8 +794,11 @@ std::vector<Marker> findMarkers(MasterScore* score)
 {
     std::vector<Marker> markers;
 
-    // title: score properties and the texts of the frames before the music
-    std::vector<QString> titles { score->metaTag(u"workTitle").toQString() };
+    // title: the texts of the frames before the music (title, subtitle…), then the score
+    // properties. The texts on the page come first: editing the title does not change the
+    // workTitle property, so a score made as "Hüzzam" and retitled "Karcığar" must tune as
+    // Karcığar (the user, 2026-12-09)
+    std::vector<QString> titles;
     for (MeasureBase* mb = score->first(); mb && !mb->isMeasure(); mb = mb->next()) {
         for (EngravingItem* e : mb->el()) {
             if (e && e->isTextBase()) {
@@ -803,6 +806,7 @@ std::vector<Marker> findMarkers(MasterScore* score)
             }
         }
     }
+    titles.push_back(score->metaTag(u"workTitle").toQString());
     for (const QString& t : titles) {
         const std::string id = findMakam(t, true);
         if (!id.empty()) {

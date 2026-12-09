@@ -68,6 +68,7 @@ Bizim eklediğimiz her şey `Makam:` yorumuyla işaretlidir. Aramak için: `git 
 - **Akort motoru:** `src/engraving/editing/makamtuner.{h,cpp}`.
   - `tuneScore()` her komutun sonunda `Score::endCmd` içinde çalışır (`src/engraving/editing/cmd.cpp`). Böylece ilk ses de akortlu çıkar, Ctrl+Z tek adımda geri alır.
   - `Note::tuning` = kalibre sent − arıza işaretinin yerleşik sent değeri.
+  - **Makam adı başlıktan** (`findMarkers`): önce sayfadaki çerçeve metinleri (başlık, alt başlık…), sonra Özellikler'deki eser adı (`workTitle`). Başlığı düzenlemek `workTitle`'ı değiştirmez; "Hüzzam" diye açılıp başlığı "Karcığar" yapılan nota eskiden Hüzzam kalıyordu (kullanıcı bildirdi, 2026-12-09). Dizek metni, sistem metni, prova işareti makam adıyla başlarsa o yerden makam değişir.
   - Makam tablosu `makam/araclar/makams.json`'dan üretildi (`gen_makam_table.py`). Bundan sonra doğrudan `.cpp` düzenlenir.
   - **Hiçbir AEU perdesi 7 mandal olmaz** (kullanıcı istedi, 2026-12-09): 5 koma diyez (küçük mücennep) 6 mandal = 100 sent. Mahur Fa5 116,67 → 100; kalibresiz 5 koma diyez ve THM ♯5 de `noteInfo`'da 6 × `MANDAL_CENTS` (5 × 1200/53 = 113 sent +7 gösteriyordu). `thmPosition` (↑/↓ merdiveninde sıralama) ♯5'i koma değeriyle tutar, sese etkisi yok.
 - **Makam akordu penceresi** (perdelerin çıkış/iniş/durak değerleri, mandal ya da sent):
