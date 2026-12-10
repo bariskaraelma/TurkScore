@@ -122,6 +122,10 @@ void StartupScenario::runOnSplashScreen()
     // Makam: .tscz / .tscx open with this TurkScore on a double click
     makam::registerTurkScoreFileTypes();
 
+    // Makam: "Makam akordunu göster" starts off at every start (the user asked, 2026-12-11);
+    // the button still turns it on for this session
+    settings()->setSharedValue(Settings::Key("makam", "makam/showTuning"), Val(false));
+
     registerAudioPlugins();
 }
 
