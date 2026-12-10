@@ -66,6 +66,9 @@ public:
     // The İsmail Hakkı Özkan seyirs in <app data>/ozkan-seyirleri/<section>/; lessons also carry
     // "link" (the makam's TDV İslâm Ansiklopedisi article) and "color" (a pastel card colour).
     Q_INVOKABLE QVariantList ozkanLessons() const;
+    // The Başlarken (Get started) cards in <app data>/baslarken/<section>/, in place of the
+    // MuseScore videos: short guides to TurkScore, each a score with its steps in a text frame
+    Q_INVOKABLE QVariantList baslarkenLessons() const;
     Q_INVOKABLE void openMakamLesson(const QString& path, const QString& title);
 
 private slots:

@@ -116,9 +116,7 @@ void StartupScenario::runOnSplashScreen()
         appUpdateScenario()->checkForUpdate(/*manual*/ false);
     }
 
-    if (museSoundsUpdateScenario() && museSoundsUpdateScenario()->needCheckForUpdate()) {
-        museSoundsUpdateScenario()->checkForUpdate(/*manual*/ false);
-    }
+    // Makam: no MuseSounds update check
 
     registerAudioPlugins();
 }
@@ -234,15 +232,6 @@ void StartupScenario::onStartupPageOpened(StartupModeType modeType)
         m_activeUpdateCheckCount++;
         appUpdateScenario()->checkInProgressChanged().onNotify(this, [this, modeType]() {
             appUpdateScenario()->checkInProgressChanged().disconnect(this);
-            m_activeUpdateCheckCount--;
-            showStartupDialogsIfNeed(modeType);
-        }, Asyncable::Mode::SetReplace);
-    }
-
-    if (museSoundsUpdateScenario() && museSoundsUpdateScenario()->checkInProgress()) {
-        m_activeUpdateCheckCount++;
-        museSoundsUpdateScenario()->checkInProgressChanged().onNotify(this, [this, modeType]() {
-            museSoundsUpdateScenario()->checkInProgressChanged().disconnect(this);
             m_activeUpdateCheckCount--;
             showStartupDialogsIfNeed(modeType);
         }, Asyncable::Mode::SetReplace);

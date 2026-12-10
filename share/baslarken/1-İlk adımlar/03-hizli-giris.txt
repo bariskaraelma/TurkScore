@@ -1,0 +1,11 @@
+# title: Hicaz: Hızlı giriş
+# makam: Hicaz
+# altbaslik: Başlarken · Klavyeyle hızlı nota yazmak (S)
+# key: B-4 C4
+# source: TurkScore Başlarken
+# notlar: Hızlı girişte imleç gölge notadır: ↑/↓ ile gezer, Enter ile yazarsınız.
+
+m1 [usul=Sofyan, tempo=160] : Es:96
+m2 : Es:96
+m3 : Es:96
+m4 [final] : Es:96

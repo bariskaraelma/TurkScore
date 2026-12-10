@@ -52,6 +52,31 @@ Item {
     // the barline glyphs are one staff (an em) high and stand on the baseline: the same size and
     // baseline for both, so they look alike (the user asked for equal heights)
     readonly property int barlineGlyphSize: 20
+    readonly property int allPalettesWidth: 300   // the column with all the palettes (Bütün paletler)
+
+    // Makam: a colour for every tool button (toolGroups in reading order, two per row) for the
+    // "pastel" and "raised" button styles (Preferences > Appearance > Araç düğmeleri). The user
+    // asked for them (2026-12-11), after a picture of tiles that are light at the top and deeper
+    // at the bottom, with white icons: the first seven are measured from it, the others are made
+    // in the same way. The icons are white; the edge under a raised button is the bottom darkened.
+    readonly property var toolColors: [
+        { top: "#B5CAEB", bottom: "#7CA3E3" },   // Seçim: blue
+        { top: "#F4C089", bottom: "#EF994D" },   // Nota girişi: orange
+        { top: "#AADC9A", bottom: "#77BE69" },   // Hızlı giriş: green
+        { top: "#B5ACF8", bottom: "#806DF4" },   // Usul: purple
+        { top: "#A3DEF4", bottom: "#63C0E1" },   // Makam: sky
+        { top: "#F1A997", bottom: "#EE8371" },   // THM: coral
+        { top: "#EFD091", bottom: "#E3B15B" },   // Duyum: gold
+        { top: "#F2B0D0", bottom: "#E57DB0" },   // Ölçü çizgisi: pink
+        { top: "#9EE0D2", bottom: "#52C1AA" },   // Artikülasyon: turquoise
+        { top: "#D3B0F2", bottom: "#A879E6" },   // Nüans: lavender
+        { top: "#F4A3AE", bottom: "#E8707F" },   // Metin: rose
+        { top: "#CDE58F", bottom: "#A6CC55" },   // Söz: lime
+        { top: "#A9B8F5", bottom: "#6F86EA" },   // Tekrar: indigo
+        { top: "#E9C9A6", bottom: "#D3A574" },   // Yerleşim: sand
+        { top: "#A8E6C0", bottom: "#62C990" },   // Özellikler: mint
+        { top: "#E7A9E4", bottom: "#CF73CA" }    // Bütün paletler: orchid
+    ]
 
     // icon: an IconCode; drawn: "makam", "thm" or "usul" (music font glyphs), "ear" (a small ear
     // with an eighth note inside, Duyum) or "label" (the title);
@@ -69,7 +94,7 @@ Item {
         ],
         [
             { id: "makam", title: "Makam", drawn: "makam",
-              description: "Makam donanımları yanda açılır. Ölçüyü seçip donanıma tıklayın; Oluştur ile yenisini yapın" },
+              description: "Arel-Ezgi-Uzdilek değiştirici işaretleri ile Türk müziği makam donanımları eklenir. Makam donanımları yanda açılır. Ölçüyü seçip donanıma tıklayın; Oluştur ile yenisini yapın" },
             { id: "thm", title: "THM", drawn: "thm",
               description: "Halk müziği (TRT) donanımları yanda açılır: rakam koma sayısıdır (♭2 = 2 koma bemol). Ölçüyü seçip donanıma tıklayın" },
             { id: "duyum", title: "Duyum", drawn: "ear",
@@ -94,8 +119,8 @@ Item {
               description: "Satır sonu, sayfa sonu, boşluklar" },
             { id: "properties", title: "Özellikler", icon: IconCode.CONFIGURE, action: true,
               description: "Seçili öğenin özelliklerini küçük bir pencerede açar ya da kapatır" },
-            { id: "allpalettes", title: "Bütün paletler", icon: IconCode.GRID, action: true,
-              description: "Palet panelini açar ya da kapatır (kiriş, süsleme notası, çizgiler…)" }
+            { id: "allpalettes", title: "Bütün paletler", icon: IconCode.GRID,
+              description: "Bütün paletleri sağdaki sütunda açar, bir daha basınca gizler (kiriş, süsleme notası, çizgiler…)" }
         ]
     ]
 
@@ -119,11 +144,18 @@ Item {
     }
 
     function onToolClicked(toolId) {
+        // Makam: one menu at a time on the right of the tool bar (the user asked for it, 2026-12-11):
+        // Bütün paletler opens all the palettes in the column, a second click hides them; Özellikler
+        // opens or closes its window and hides the column; any other button closes the window
+        // (MakamToolsModel::selectTool) and opens its own column
         if (toolId === "allpalettes") {
-            toolsModel.showAllPalettes()
+            toolsModel.selectTool(toolsModel.activeTool === "allpalettes" ? "selection" : "allpalettes")
         } else if (toolId === "speedy") {
             toolsModel.toggleSpeedy()
         } else if (toolId === "properties") {
+            if (sideColumn.showsPalette || sideColumn.showsAllPalettes) {
+                toolsModel.selectTool("selection")   // hides the column (and closes the window)
+            }
             toolsModel.toggleProperties()
         } else {
             toolsModel.selectTool(toolId)
@@ -162,6 +194,7 @@ Item {
                     id: group
 
                     required property var modelData
+                    required property int index
 
                     columns: 2
                     spacing: root.buttonSpacing
@@ -174,6 +207,7 @@ Item {
                             id: toolButton
 
                             required property var modelData
+                            required property int index
                             readonly property var tool: modelData
 
                             width: root.buttonSize
@@ -184,9 +218,70 @@ Item {
                             toolTipTitle: tool.title
                             toolTipDescription: tool.description
 
-                            accentButton: tool.id === "speedy" ? toolsModel.speedy
-                                                               : !tool.action && toolsModel.activeTool === tool.id
+                            // the tool is chosen (or speedy entry is on)
+                            readonly property bool active: tool.id === "speedy" ? toolsModel.speedy
+                                                                                : !tool.action && toolsModel.activeTool === tool.id
+                            // Makam: pastel buttons ("pastel", "raised") or the theme's flat ones ("plain")
+                            readonly property bool colored: toolsModel.buttonStyle !== "plain"
+                            readonly property bool raised: toolsModel.buttonStyle === "raised"
+                            // the buttons before this one: the groups above have 4 each
+                            readonly property var colors: root.toolColors[(group.index * 4 + index) % root.toolColors.length]
+                            readonly property color inkColor: colored ? "#FFFFFF" : ui.theme.fontPrimaryColor
+                            // a raised button looks pressed down while it is chosen or held
+                            readonly property bool pressedDown: active || mouseArea.pressed
+
+                            accentButton: active && !colored
                             transparent: !accentButton
+                            iconColor: inkColor
+
+                            // Makam: the pastel face, under the icon (z -1: under the button's own
+                            // background, which is transparent and only shows the hover tint)
+                            Item {
+                                anchors.fill: parent
+                                z: -1
+                                visible: toolButton.colored
+
+                                // the shadow under a raised button
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.topMargin: 3
+                                    anchors.bottomMargin: -2
+                                    radius: 6
+                                    color: "#55000000"
+                                    visible: toolButton.raised && !toolButton.pressedDown
+                                }
+
+                                // the darker edge: shows under the face of a raised button
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 6
+                                    color: Qt.darker(toolButton.colors.bottom, 1.3)
+                                    visible: toolButton.raised
+                                }
+
+                                // the face: light at the top, deeper at the bottom; a pressed raised
+                                // button is shaded from above
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.topMargin: toolButton.raised && toolButton.pressedDown ? 2 : 0
+                                    anchors.bottomMargin: !toolButton.raised ? 0 : toolButton.pressedDown ? 1 : 3
+                                    radius: 6
+                                    border.width: toolButton.active ? 2 : (toolButton.raised ? 1 : 0)
+                                    border.color: toolButton.active ? "#FFFFFF" : Qt.lighter(toolButton.colors.top, 1.08)
+
+                                    gradient: Gradient {
+                                        GradientStop {
+                                            position: 0.0
+                                            color: toolButton.raised && toolButton.pressedDown ? Qt.darker(toolButton.colors.top, 1.12)
+                                                                                               : toolButton.colors.top
+                                        }
+                                        GradientStop {
+                                            position: 1.0
+                                            color: toolButton.colors.bottom
+                                        }
+                                    }
+                                }
+                            }
 
                             onClicked: {
                                 root.onToolClicked(tool.id)
@@ -201,7 +296,7 @@ Item {
                                     x: 7
                                     y: 27 - baselineOffset
                                     text: root.reversedFlat
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: ui.theme.musicalFont.family
                                     font.pixelSize: 28
                                 }
@@ -210,7 +305,7 @@ Item {
                                     x: 17
                                     y: 19 - baselineOffset
                                     text: root.slashedFlat
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: ui.theme.musicalFont.family
                                     font.pixelSize: 28
                                 }
@@ -226,7 +321,7 @@ Item {
                                     x: 6
                                     y: 27 - baselineOffset
                                     text: root.flat2Comma
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: toolsModel.thmFontFamily
                                     font.pixelSize: 24
                                 }
@@ -235,7 +330,7 @@ Item {
                                     x: 19
                                     y: 18 - baselineOffset
                                     text: root.sharp3Comma
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: toolsModel.thmFontFamily
                                     font.pixelSize: 24
                                 }
@@ -251,7 +346,7 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: 11 - baselineOffset
                                     text: root.timeSig5
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: ui.theme.musicalFont.family
                                     font.pixelSize: 28
                                 }
@@ -260,7 +355,7 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: 25 - baselineOffset
                                     text: root.timeSig8
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: ui.theme.musicalFont.family
                                     font.pixelSize: 28
                                 }
@@ -281,7 +376,7 @@ Item {
                                         width: modelData.w
                                         height: 1.5
                                         radius: 0.75
-                                        color: ui.theme.fontPrimaryColor
+                                        color: toolButton.inkColor
                                         opacity: 0.7
                                     }
                                 }
@@ -290,7 +385,7 @@ Item {
                                     x: 16
                                     y: 29 - baselineOffset
                                     text: root.eighthNote
-                                    color: ui.theme.fontPrimaryColor
+                                    color: toolButton.inkColor
                                     font.family: ui.theme.musicalFont.family
                                     font.pixelSize: 26
                                 }
@@ -304,7 +399,7 @@ Item {
                                 anchors.fill: parent
                                 visible: toolButton.tool.drawn === "ear"
 
-                                readonly property color inkColor: ui.theme.fontPrimaryColor
+                                readonly property color inkColor: toolButton.inkColor
                                 onInkColorChanged: requestPaint()
 
                                 onPaint: {
@@ -357,7 +452,7 @@ Item {
                                 y: (root.buttonSize + root.barlineGlyphSize) / 2 - baselineOffset
                                 visible: toolButton.tool.drawn === "barline" || toolButton.tool.drawn === "repeat"
                                 text: toolButton.tool.drawn === "repeat" ? root.repeatLeft : root.finalBarline
-                                color: ui.theme.fontPrimaryColor
+                                color: toolButton.inkColor
                                 font.family: ui.theme.musicalFont.family
                                 font.pixelSize: root.barlineGlyphSize
                             }
@@ -368,6 +463,7 @@ Item {
                                 visible: toolButton.tool.drawn === "label"
                                 text: toolButton.tool.title
                                 font.pixelSize: 11
+                                color: toolButton.inkColor
                             }
                         }
                     }
@@ -381,14 +477,17 @@ Item {
         id: sideColumn
 
         readonly property bool showsAccidentals: toolsModel.activeTool === "noteinput"
+        readonly property bool showsAllPalettes: toolsModel.activeTool === "allpalettes"
         readonly property bool showsPalette: toolsModel.activeTool !== "noteinput" && toolsModel.activeTool !== "selection"
+                                             && !showsAllPalettes
 
         anchors.left: toolBar.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: (showsPalette ? paletteColumn.implicitWidth : 2 * root.buttonSize + root.buttonSpacing) + 2 * root.sideMargin
+        width: showsAllPalettes ? root.allPalettesWidth
+                                : (showsPalette ? paletteColumn.implicitWidth : 2 * root.buttonSize + root.buttonSpacing) + 2 * root.sideMargin
 
-        visible: showsAccidentals || showsPalette
+        visible: showsAccidentals || showsPalette || showsAllPalettes
         color: ui.theme.backgroundPrimaryColor
 
         Rectangle {
@@ -546,6 +645,26 @@ Item {
                 }
             }
         }
+        }
+
+        // Bütün paletler: the whole palette list (as the Palettes panel) in the column, made when
+        // first shown
+        NavigationSection {
+            id: allPalettesNavSection
+            name: "MakamAllPalettes"
+            enabled: sideColumn.showsAllPalettes
+            order: 3
+        }
+
+        Loader {
+            anchors.fill: parent
+            anchors.rightMargin: 1
+            active: sideColumn.showsAllPalettes
+            visible: active
+
+            sourceComponent: PalettesPanel {
+                navigationSection: allPalettesNavSection
+            }
         }
 
         ToolPaletteColumn {

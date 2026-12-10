@@ -68,6 +68,8 @@ class AppearancePreferencesModel : public QObject, public muse::Contextable, pub
 
     // Makam: the Finale-like tool bar instead of the Palettes panel
     Q_PROPERTY(bool makamFinaleInterface READ makamFinaleInterface WRITE setMakamFinaleInterface NOTIFY makamFinaleInterfaceChanged)
+    // Makam: the look of the buttons of that tool bar: "plain", "pastel" or "raised"
+    Q_PROPERTY(QString makamToolButtonStyle READ makamToolButtonStyle WRITE setMakamToolButtonStyle NOTIFY makamToolButtonStyleChanged)
 
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
@@ -112,6 +114,7 @@ public:
     bool isOnlyInvertInDarkTheme() const;
     bool isCurrentThemeDark() const;
     bool makamFinaleInterface() const;
+    QString makamToolButtonStyle() const;
 
     Q_INVOKABLE void resetAppearancePreferencesToDefault();
     Q_INVOKABLE void setNewColor(const QColor& newColor, ColorType colorType);
@@ -135,10 +138,12 @@ public slots:
     void setScoreInversionEnabled(bool value);
     void setOnlyInvertInDarkTheme(bool value);
     void setMakamFinaleInterface(bool value);
+    void setMakamToolButtonStyle(const QString& style);
 
 signals:
     void isFollowSystemThemeChanged();
     void makamFinaleInterfaceChanged();
+    void makamToolButtonStyleChanged();
     void themesChanged();
     void currentFontIndexChanged();
     void bodyTextSizeChanged();

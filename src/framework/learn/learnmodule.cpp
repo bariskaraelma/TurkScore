@@ -50,5 +50,6 @@ void LearnModule::onInit(const IApplication::RunMode&)
 
 void LearnModule::onDelayedInit()
 {
-    m_learnService->refreshPlaylists();
+    // Makam: the MuseScore video playlists are not shown (the Get started tab has TurkScore's
+    // own cards), so they are not fetched
 }

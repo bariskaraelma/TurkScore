@@ -1,0 +1,9 @@
+# title: Halk müziği: THM donanımları
+# altbaslik: Başlarken · TRT halk müziği donanımları ve arızaları
+# source: TurkScore Başlarken
+# notlar: THM aracı TRT halk müziği donanımlarını açar; rakam koma sayısıdır.
+
+m1 [usul=Sofyan, tempo=160] : Es:96
+m2 : Es:96
+m3 : Es:96
+m4 [final] : Es:96

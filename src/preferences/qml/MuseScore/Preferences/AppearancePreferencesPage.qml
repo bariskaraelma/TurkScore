@@ -70,6 +70,27 @@ PreferencesPage {
                     appearanceModel.makamFinaleInterface = newValue
                 }
             }
+
+            // Makam: the look of the tool buttons of that tool bar (MakamToolStrip.qml)
+            ComboBoxWithTitle {
+                title: "Araç düğmeleri"
+                columnWidth: interfaceSection.columnWidth
+
+                model: [
+                    { text: "Sade", value: "plain" },
+                    { text: "Pastel", value: "pastel" },
+                    { text: "Pastel, kabartmalı", value: "raised" }
+                ]
+                currentIndex: control.indexOfValue(appearanceModel.makamToolButtonStyle)
+
+                navigation.name: "MakamToolButtonStyleBox"
+                navigation.panel: interfaceSection.navigation
+                navigation.row: 2
+
+                onValueEdited: function(newIndex, newValue) {
+                    appearanceModel.makamToolButtonStyle = newValue
+                }
+            }
         }
 
         SeparatorLine {}

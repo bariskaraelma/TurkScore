@@ -406,3 +406,21 @@ void AppearancePreferencesModel::setMakamFinaleInterface(bool value)
     settings()->setSharedValue(MAKAM_INTERFACE_KEY, Val(std::string(value ? "finale" : "musescore")));
     emit makamFinaleInterfaceChanged();
 }
+
+// Makam: the same key as in MakamToolsModel, which draws the tool buttons
+static const Settings::Key MAKAM_BUTTON_STYLE_KEY("makam", "makam/toolButtonStyle");
+
+QString AppearancePreferencesModel::makamToolButtonStyle() const
+{
+    const QString style = QString::fromStdString(settings()->value(MAKAM_BUTTON_STYLE_KEY).toString());
+    return style == "plain" || style == "pastel" ? style : QString("raised");   // unset: raised, the default
+}
+
+void AppearancePreferencesModel::setMakamToolButtonStyle(const QString& style)
+{
+    if (style == makamToolButtonStyle()) {
+        return;
+    }
+    settings()->setSharedValue(MAKAM_BUTTON_STYLE_KEY, Val(style.toStdString()));
+    emit makamToolButtonStyleChanged();
+}

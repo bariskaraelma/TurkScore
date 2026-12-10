@@ -1,0 +1,11 @@
+# title: Rast: Yeni eser açmak
+# makam: Rast
+# altbaslik: Başlarken · Yeni eser, makam, usul, ahenk
+# key: B-1 F4
+# source: TurkScore Başlarken
+# notlar: Boş sayfa açmak, başlığa makamı yazmak, donanımı, usulü ve ahengi seçmek.
+
+m1 [usul=Sofyan, tempo=160] : Es:96
+m2 : Es:96
+m3 : Es:96
+m4 [final] : Es:96

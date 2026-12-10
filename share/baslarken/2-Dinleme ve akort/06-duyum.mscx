@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="4.70">
+  <Score>
+    <Division>480</Division>
+    <metaTag name="workTitle">Hicaz: Duyum işaretleri</metaTag>
+    <metaTag name="composer"></metaTag>
+    <metaTag name="source">TurkScore Başlarken</metaTag>
+    <Part>
+      <Staff id="1">
+        <StaffType group="pitched">
+          <name>stdNormal</name>
+          </StaffType>
+        </Staff>
+      <trackName>Türk Müziği</trackName>
+      <Instrument id="turk-muzigi">
+        <longName>Türk Müziği</longName>
+        <shortName>T.M.</shortName>
+        <trackName>Türk Müziği</trackName>
+        <minPitchP>40</minPitchP>
+        <maxPitchP>93</maxPitchP>
+        <minPitchA>40</minPitchA>
+        <maxPitchA>93</maxPitchA>
+        <transposeDiatonic>-6</transposeDiatonic>
+        <transposeChromatic>-10</transposeChromatic>
+        <instrumentId>pluck.guitar.nylon-string</instrumentId>
+        <Channel name="open">
+          <program value="24"/>
+          <synti>Fluid</synti>
+          </Channel>
+        </Instrument>
+      </Part>
+    <Part>
+      <Staff id="2">
+        <StaffType group="percussion">
+          <name>perc2Line</name>
+          <lines>2</lines>
+          <lineDistance>4</lineDistance>
+          </StaffType>
+        <defaultClef>PERC</defaultClef>
+        </Staff>
+      <trackName>Usul</trackName>
+      <Instrument id="usul">
+        <longName>Usul</longName>
+        <shortName>Usul</shortName>
+        <trackName>Usul</trackName>
+        <instrumentId>drum.group.set</instrumentId>
+        <useDrumset>1</useDrumset>
+        <Drum pitch="36">
+          <head>normal</head>
+          <line>0</line>
+          <voice>0</voice>
+          <name>Düm</name>
+          <stem>1</stem>
+          <shortcut>D</shortcut>
+          </Drum>
+        <Drum pitch="43">
+          <head>normal</head>
+          <line>2</line>
+          <voice>0</voice>
+          <name>Tek</name>
+          <stem>2</stem>
+          <shortcut>T</shortcut>
+          </Drum>
+        <Channel>
+          <controller ctrl="0" value="1"/>
+          <program value="0"/>
+          <synti>Fluid</synti>
+          </Channel>
+        </Instrument>
+      </Part>
+    <Staff id="1">
+      <VBox>
+        <height>18</height>
+        <Text>
+          <style>title</style>
+          <text>Hicaz: Duyum işaretleri</text>
+          </Text>
+        <Text>
+          <style>subtitle</style>
+          <text>Başlarken · Bir notanın sesini elle ayarlamak</text>
+          </Text>
+        </VBox>
+      <VBox>
+        <height>23</height>
+        <Text>
+          <style>frame</style>
+          <text>1. Soldan Duyum aracını açın. Bir ya da birkaç nota seçip işarete tıklayın ya da işareti notaya
+    sürükleyin.
+2. −2 notayı natürelden 2 mandal pest, +5 natürelden 5 mandal tiz çaldırır, ±0 natürel. İşaret o
+    notada makam akordunun yerine geçer.
+3. 0~−4 kayıştır: nota natürelden başlar, üçte birinden sonra 4 mandal peste kayar.
+4. Mandal | Sent anahtarı paleti sente çevirir (+50¢).
+5. Makam akordunu göster her notanın şu an çaldığı değeri üstüne yazar.
+6. İşaretler soluk görünür; baskıda ve PDF'te çıkmaz.</text>
+          </Text>
+        </VBox>
+      <Measure>
+        <voice>
+          <KeySig>
+            <concertKey>2</concertKey>
+            <actualKey>0</actualKey>
+            <custom>1</custom>
+            <CustDef>
+              <sym>accidentalBakiyeFlat</sym>
+              <def degree="6" xAlt="0" octAlt="0"/>
+              </CustDef>
+            <CustDef>
+              <sym>accidentalSharp</sym>
+              <def degree="0" xAlt="0" octAlt="0"/>
+              </CustDef>
+            </KeySig>
+          <TimeSig>
+            <sigN>4</sigN>
+            <sigD>4</sigD>
+            <Groups>
+              <Node pos="8" action="273"/>
+              <Node pos="16" action="273"/>
+              <Node pos="24" action="273"/>
+              <Node pos="10003" action="0"/>
+              </Groups>
+            </TimeSig>
+          <Tempo>
+            <tempo>1.333333</tempo>
+            <followText>1</followText>
+            <text><sym>metNoteQuarterUp</sym> = 80</text>
+            </Tempo>
+          <SystemText>
+            <text>Sofyan</text>
+            </SystemText>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>59</pitch>
+              <tpc>19</tpc>
+              <tpc2>17</tpc2>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>61</pitch>
+              <tpc>21</tpc>
+              <tpc2>19</tpc2>
+              <tuning>-83.3</tuning>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>63</pitch>
+              <tpc>23</tpc>
+              <tpc2>21</tpc2>
+              <tuning>-16.7</tuning>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>64</pitch>
+              <tpc>18</tpc>
+              <tpc2>16</tpc2>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        <voice>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>66</pitch>
+              <tpc>20</tpc>
+              <tpc2>18</tpc2>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>64</pitch>
+              <tpc>18</tpc>
+              <tpc2>16</tpc2>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>63</pitch>
+              <tpc>23</tpc>
+              <tpc2>21</tpc2>
+              <tuning>-16.7</tuning>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <Note>
+              <pitch>61</pitch>
+              <tpc>21</tpc>
+              <tpc2>19</tpc2>
+              <tuning>-83.3</tuning>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        <voice>
+          <Chord>
+            <durationType>whole</durationType>
+            <Note>
+              <pitch>59</pitch>
+              <tpc>19</tpc>
+              <tpc2>17</tpc2>
+              </Note>
+            </Chord>
+          <BarLine>
+            <subtype>end</subtype>
+            </BarLine>
+          </voice>
+        </Measure>
+      </Staff>
+    <Staff id="2">
+      <Measure>
+        <voice>
+          <KeySig>
+            <concertKey>0</concertKey>
+            </KeySig>
+          <TimeSig>
+            <sigN>4</sigN>
+            <sigD>4</sigD>
+            <Groups>
+              <Node pos="8" action="273"/>
+              <Node pos="16" action="273"/>
+              <Node pos="24" action="273"/>
+              <Node pos="10003" action="0"/>
+              </Groups>
+            </TimeSig>
+          <Chord>
+            <durationType>half</durationType>
+            <StemDirection>up</StemDirection>
+            <Note>
+              <pitch>36</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <StemDirection>up</StemDirection>
+            <Note>
+              <pitch>36</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <pitch>43</pitch>
+              <tpc>15</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        <voice>
+          <Chord>
+            <durationType>half</durationType>
+            <StemDirection>up</StemDirection>
+            <Note>
+              <pitch>36</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <StemDirection>up</StemDirection>
+            <Note>
+              <pitch>36</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <pitch>43</pitch>
+              <tpc>15</tpc>
+              </Note>
+            </Chord>
+          </voice>
+        </Measure>
+      <Measure>
+        <voice>
+          <Chord>
+            <durationType>half</durationType>
+            <StemDirection>up</StemDirection>
+            <Note>
+              <pitch>36</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <StemDirection>up</StemDirection>
+            <Note>
+              <pitch>36</pitch>
+              <tpc>14</tpc>
+              </Note>
+            </Chord>
+          <Chord>
+            <durationType>quarter</durationType>
+            <StemDirection>down</StemDirection>
+            <Note>
+              <pitch>43</pitch>
+              <tpc>15</tpc>
+              </Note>
+            </Chord>
+          <BarLine>
+            <subtype>end</subtype>
+            </BarLine>
+          </voice>
+        </Measure>
+      </Staff>
+    </Score>
+  </museScore>

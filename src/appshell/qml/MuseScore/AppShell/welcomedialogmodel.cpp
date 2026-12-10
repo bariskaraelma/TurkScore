@@ -29,15 +29,6 @@ using namespace mu::appshell;
 
 static std::vector<QVariantMap> welcomeDialogData()
 {
-    QVariantMap museSoundsPro;
-    museSoundsPro.insert("title", muse::qtrc("appshell/welcome", "Unlock Premium Playback"));
-    museSoundsPro.insert("imageUrl", "qrc:/resources/welcomedialog/MuseSoundsPro.png");
-    museSoundsPro.insert("description", muse::qtrc("appshell/welcome",
-                                                   "Hear your scores come to life with professionally recorded instrument libraries for expressive, realistic playback in MuseScore Studio."));
-    museSoundsPro.insert("buttonText", muse::qtrc("appshell/welcome", "Get MuseSounds Pro"));
-    museSoundsPro.insert("destinationUrl",
-                         "https://www.musehub.com/muse-sounds/musesounds-pro?utm_medium=Referral&utm_source=mss&utm_campaign=MH_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=welcome_screen");
-
     QVariantMap whatsNew;
     whatsNew.insert("title", muse::qtrc("appshell/welcome", "What’s new in MuseScore Studio"));
     whatsNew.insert("imageUrl", "qrc:/resources/welcomedialog/WhatsNew.png");
@@ -55,15 +46,6 @@ static std::vector<QVariantMap> welcomeDialogData()
     cloudStorage.insert("destinationUrl",
                         "https://musescore.com/redirect/af?mu_target=https%3A%2F%2Fmusescore.com%2Fmy-scores%3Futm_medium%3DReferral%26utm_source%3Dmss%26utm_campaign%3DMU_WW_REF_MSS_DESKTOP_ALL_261026_crosslink%26utm_content%3Dwelcome_screen&utm_medium=Referral&utm_source=mss&utm_campaign=MU_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=welcome_screen");
 
-    QVariantMap freeMuseSounds;
-    freeMuseSounds.insert("title", muse::qtrc("appshell/welcome", "Install our free MuseSounds libraries"));
-    freeMuseSounds.insert("imageUrl", "qrc:/resources/welcomedialog/MuseSounds.png");
-    freeMuseSounds.insert("description", muse::qtrc("appshell/welcome",
-                                                    "Explore our collection of realistic sample libraries, including solo instruments, marching percussion, and full orchestra - available for free on MuseHub."));
-    freeMuseSounds.insert("buttonText", muse::qtrc("appshell/welcome", "Get it on MuseHub"));
-    freeMuseSounds.insert("destinationUrl",
-                          "https://www.musehub.com/free-musesounds?utm_medium=Referral&utm_source=mss&utm_campaign=MH_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=welcome_screen");
-
     QVariantMap exploreTutorials;
     exploreTutorials.insert("title", muse::qtrc("appshell/welcome", "Explore our tutorials"));
     exploreTutorials.insert("imageUrl", "qrc:/resources/welcomedialog/ExploreTutorials.png");
@@ -74,7 +56,8 @@ static std::vector<QVariantMap> welcomeDialogData()
                             "https://www.youtube.com/playlist?list=PLTYuWi2LmaPECOZrC6bkPHBkYY9_WEexT&utm_source=mss-app-welcome-tutorials&utm_medium=mss-app-welcome-tutorials&utm_campaign=mss-app-welcome-tutorials&utm_id=mss-app-welcome-tutorials");
 
     //! NOTE: This is the order the above items will appear in the carousel
-    return { museSoundsPro, whatsNew, cloudStorage, freeMuseSounds, exploreTutorials };
+    // Makam: no MuseSounds pages
+    return { whatsNew, cloudStorage, exploreTutorials };
 }
 
 WelcomeDialogModel::WelcomeDialogModel()

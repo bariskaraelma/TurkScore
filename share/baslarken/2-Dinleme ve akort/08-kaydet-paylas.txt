@@ -1,0 +1,10 @@
+# title: Rast: Kaydetmek ve paylaşmak
+# makam: Rast
+# altbaslik: Başlarken · Kaydet, PDF, MusicXML, görüntü
+# key: B-1 F4
+# source: TurkScore Başlarken
+# notlar: Kaydetmek, PDF ve MusicXML olarak dışa aktarmak, görüntüyü panoya kopyalamak.
+
+m1 [usul=Sofyan, tempo=160] : Sol4:24 La4:24 Si4b1:24 Do5:24
+m2 : Re5:48 Do5:24 Si4b1:24
+m3 [final] : La4:24 Si4b1:24 Sol4:48

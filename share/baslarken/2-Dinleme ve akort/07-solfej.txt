@@ -1,0 +1,11 @@
+# title: Uşşak: Solfej ile sesle nota girişi
+# makam: Uşşak
+# altbaslik: Başlarken · Do re mi okuyarak nota yazmak
+# key: B-1
+# source: TurkScore Başlarken
+# notlar: Solfej penceresi söylediğiniz nota adlarını ritmiyle ve perdesiyle yazar.
+
+m1 [usul=Sofyan, tempo=160] : Es:96
+m2 : Es:96
+m3 : Es:96
+m4 [final] : Es:96

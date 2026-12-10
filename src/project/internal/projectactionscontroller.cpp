@@ -449,9 +449,8 @@ Ret ProjectActionsController::doFinishOpenProject()
     //! Show MuseSounds / MuseSampler update if need
     auto showUpdateNotification = [=]() {
         QTimer::singleShot(1000, [this]() {
-            if (museSoundsCheckUpdateScenario()->hasUpdate()) {
-                museSoundsCheckUpdateScenario()->showUpdate();
-            } else if (!museSamplerCheckStatusScenario()->alreadyChecked()) {
+            // Makam: no MuseSounds update window
+            if (!museSamplerCheckStatusScenario()->alreadyChecked()) {
                 museSamplerCheckStatusScenario()->checkAndShowStatusIfNeed();
             }
         });

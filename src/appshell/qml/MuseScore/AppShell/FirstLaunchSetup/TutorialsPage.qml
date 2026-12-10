@@ -29,8 +29,9 @@ import Muse.GraphicalEffects
 import MuseScore.AppShell
 
 Page {
-    title: qsTrc("appshell/gettingstarted", "Video tutorials")
-    explanation: qsTrc("appshell/gettingstarted", "Behind this dialog is the ‘Learn’ section, where you’ll find tutorials to get you started\n(Video tutorials require an internet connection)")
+    // Makam: the Learn section has TurkScore's own lessons and cards, no videos
+    title: "Öğrenin"
+    explanation: "Bu pencerenin arkasında Öğrenin bölümü var: Makam Eğitimi, Özkan seyirleri ve Başlarken kartları\n(İnternet gerekmez)"
 
     titleContentSpacing: 24
 

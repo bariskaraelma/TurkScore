@@ -141,11 +141,20 @@ void NotationPageModel::applyMakamInterface(bool finale)
 
 void NotationPageModel::onMakamProperties(const ActionData& args)
 {
-    // args: true = only open it (Söz, Metin), false = open or close it (its button)
+    // args: true = only open it (Söz, Metin), false = open or close it (its button); a second
+    // true = only close it (another tool button of the tool bar was clicked)
     const bool openOnly = args.count() > 0 && args.arg<bool>(0);
+    const bool closeOnly = args.count() > 1 && args.arg<bool>(1);
 
     muse::dock::IDockWindow* window = dockWindowProvider()->window();
     if (!window) {
+        return;
+    }
+
+    if (closeOnly) {
+        if (window->isDockOpen(INSPECTOR_PANEL_NAME)) {
+            window->setDockOpen(INSPECTOR_PANEL_NAME, false);
+        }
         return;
     }
 

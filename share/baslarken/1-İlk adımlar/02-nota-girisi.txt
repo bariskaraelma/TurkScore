@@ -1,0 +1,11 @@
+# title: Uşşak: Nota girişi ve arızalar
+# makam: Uşşak
+# altbaslik: Başlarken · Fareyle ve harflerle nota yazmak
+# key: B-1
+# source: TurkScore Başlarken
+# notlar: Nota girişi aracı, nota değerleri, harflerle nota, makam arızaları ve ↑/↓ ile arıza basamakları.
+
+m1 [usul=Düyek, tempo=180] : Es:96
+m2 : Es:96
+m3 : Es:96
+m4 [final] : Es:96

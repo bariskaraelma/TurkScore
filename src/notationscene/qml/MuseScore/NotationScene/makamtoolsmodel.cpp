@@ -44,6 +44,7 @@ using namespace mu::notation;
 namespace {
 const muse::Settings::Key INTERFACE_KEY("makam", "makam/interface");   // "musescore" or "finale"
 const char* MUSESCORE_INTERFACE = "musescore";
+const muse::Settings::Key BUTTON_STYLE_KEY("makam", "makam/toolButtonStyle");   // "plain", "pastel" or "raised"
 
 const char* SELECTION_TOOL = "selection";
 const char* NOTE_INPUT_TOOL = "noteinput";
@@ -113,6 +114,12 @@ MakamToolsModel::MakamToolsModel(QObject* parent)
 {
 }
 
+QString MakamToolsModel::buttonStyle() const
+{
+    const QString style = QString::fromStdString(muse::settings()->value(BUTTON_STYLE_KEY).toString());
+    return style == "plain" || style == "pastel" ? style : QString("raised");   // unset: raised, the default
+}
+
 bool MakamToolsModel::finaleMode() const
 {
     return m_finaleMode;
@@ -141,6 +148,7 @@ bool MakamToolsModel::speedy() const
 
 void MakamToolsModel::toggleSpeedy()
 {
+    closeProperties();   // one menu at a time beside the tool bar
     dispatcher()->dispatch(makamspeedy::ACTION_CODE);
 }
 
@@ -232,6 +240,10 @@ void MakamToolsModel::load()
             m_finaleMode = finale;
             emit finaleModeChanged();
         }
+    });
+
+    muse::settings()->valueChanged(BUTTON_STYLE_KEY).onReceive(this, [this](const muse::Val&) {
+        emit buttonStyleChanged();
     });
 
     // the unit may change in the Makam window too
@@ -332,6 +344,11 @@ void MakamToolsModel::toggleProperties()
     dispatcher()->dispatch("makam-properties", muse::actions::ActionData::make_arg1<bool>(false));
 }
 
+void MakamToolsModel::closeProperties()
+{
+    dispatcher()->dispatch("makam-properties", muse::actions::ActionData::make_arg2<bool, bool>(false, true));
+}
+
 void MakamToolsModel::onNotationChanged()
 {
     emit hasNotationChanged();
@@ -386,6 +403,10 @@ void MakamToolsModel::setActiveTool(const QString& tool)
 
 void MakamToolsModel::selectTool(const QString& tool)
 {
+    // one menu at a time beside the tool bar: another tool closes the Properties window (the
+    // user asked for it, 2026-12-11)
+    closeProperties();
+
     if (tool == "lyrics") {
         // lyrics are typed under the selected note: no palette (Properties only by its own button)
         dispatcher()->dispatch("lyrics");

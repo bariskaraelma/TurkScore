@@ -1,0 +1,10 @@
+# title: Hicaz: Duyum işaretleri
+# makam: Hicaz
+# altbaslik: Başlarken · Bir notanın sesini elle ayarlamak
+# key: B-4 C4
+# source: TurkScore Başlarken
+# notlar: Duyum işareti bir notanın sesini natürele göre mandalla verir; baskıda çıkmaz.
+
+m1 [usul=Sofyan, tempo=160] : La4:24 Si4b4:24 Do5#4:24 Re5:24
+m2 : Mi5:24 Re5:24 Do5#4:24 Si4b4:24
+m3 [final] : La4:96

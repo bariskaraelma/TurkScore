@@ -65,9 +65,7 @@ FocusScope {
         id: pageModel
     }
 
-    Component.onCompleted: {
-        pageModel.load()
-    }
+    // Makam: no pageModel.load(): the MuseScore video playlists are not fetched
 
     Rectangle {
         id: background
@@ -114,7 +112,7 @@ FocusScope {
             navigation.panel: navSearchPanel
             navigation.order: 1
 
-            visible: tabBar.currentIndex === 2 // Makam: only the Get started tab has a search
+            visible: false // Makam: the search was for the videos of the Get started tab
 
             onSearchTextChanged: {
                 pageModel.setSearchText(searchText)
@@ -249,18 +247,21 @@ FocusScope {
             }
         }
 
-        Playlist {
+        // Makam: TurkScore's own Başlarken cards in place of the MuseScore videos
+        MakamLessonsPage {
             id: getStartedComp
 
-            playlist: pageModel.startedPlaylist
-
-            navigation.section: navSec
-            navigation.order: 3
-            navigation.name: "LearnGetStarted"
-            navigation.accessible.name: qsTrc("learn", "Get started") + navigation.directionInfo
-
+            sections: pageModel.baslarkenLessons()
+            intro: "TurkScore'u tanımak için kısa kılavuzlar. Bir karta tıklayınca küçük bir nota açılır: "
+                   + "adımlar başlığın altında yazılı, alttaki ölçülerde deneyebilirsiniz. "
+                   + "Kaydet yer sorar, kart değişmez. İnternet gerekmez."
+            emptyText: "Kart bulunamadı. Kartlar program klasöründeki baslarken klasöründe durur."
             backgroundColor: root.color
             sideMargin: prv.sideMargin
+
+            onLessonClicked: function(path, title) {
+                pageModel.openMakamLesson(path, title)
+            }
         }
 
 

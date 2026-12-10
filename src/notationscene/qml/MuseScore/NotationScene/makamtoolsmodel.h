@@ -56,6 +56,10 @@ class MakamToolsModel : public QObject, public muse::Contextable, public muse::a
     //! the Mandal | Sent switch of the Duyum column (makam/unit, shared with the Makam window):
     //! the unit of new duyum marks (its palette) and of the values on screen
     Q_PROPERTY(bool duyumInCents READ duyumInCents WRITE setDuyumInCents NOTIFY duyumInCentsChanged)
+    //! the look of the tool buttons (makam/toolButtonStyle, chosen in Preferences > Appearance):
+    //! "plain" (the theme's flat buttons), "pastel" (a pastel colour per group of tools) or
+    //! "raised" (pastel, raised with a shadow; the default)
+    Q_PROPERTY(QString buttonStyle READ buttonStyle NOTIFY buttonStyleChanged)
 
     muse::GlobalInject<INotationConfiguration> notationConfiguration;
     muse::GlobalInject<engraving::IEngravingFontsProvider> engravingFonts;
@@ -79,12 +83,14 @@ public:
     bool showTuning() const;
     bool duyumInCents() const;
     void setDuyumInCents(bool cents);
+    QString buttonStyle() const;
 
     Q_INVOKABLE void load();
     Q_INVOKABLE void selectTool(const QString& tool);   // a click on a tool button
     Q_INVOKABLE void applyAccidental(const QString& id);
     Q_INVOKABLE void showAllPalettes();                  // "Bütün paletler": the Palettes panel
     Q_INVOKABLE void toggleProperties();                 // the floating Properties window
+    Q_INVOKABLE void closeProperties();                  // closes it (another tool button was clicked)
     Q_INVOKABLE void toggleSpeedy();                     // "Hızlı giriş" (as S)
     Q_INVOKABLE void toggleShowInvisible();              // "Görünmezleri göster"
     Q_INVOKABLE void toggleShowTuning();                 // "Makam akordunu göster"
@@ -101,6 +107,7 @@ signals:
     void showInvisibleChanged();
     void showTuningChanged();
     void duyumInCentsChanged();
+    void buttonStyleChanged();
 
 private:
     void onNotationChanged();

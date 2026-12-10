@@ -44,7 +44,10 @@ static const std::string MUSEHUB_WEB_URL("https://www.musehub.com/");
 
 void GlobalConfiguration::init()
 {
-    settings()->setDefaultValue(DEV_MODE_ENABLED_KEY, Val(application()->unstable()));
+    // Makam: TurkScore is built as a development build, but its users get no developer mode
+    // (the Diagnostics menu in the menu bar, the DevTools tab); three clicks on the logo in
+    // Help > About still turn it on
+    settings()->setDefaultValue(DEV_MODE_ENABLED_KEY, Val(false));
     settings()->setDefaultValue(HIGH_RESOLUTION_TIMERS, Val(false));
 }
 

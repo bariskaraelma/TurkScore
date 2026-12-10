@@ -1,0 +1,11 @@
+# title: Hüseynî: Dinlemek, tempo ve akort
+# makam: Hüseynî
+# altbaslik: Başlarken · Çalmak, tempo, usullü metronom, makam akordu
+# key: B-1 F4
+# source: TurkScore Başlarken
+# notlar: Çalma, tempo, usullü metronom, ahenk ve Makam akordu penceresi.
+
+m1 [section=Çıkış, usul=Sofyan, tempo=160] : La4:24 Si4b1:24 Do5:24 Re5:24
+m2 : Mi5:24 Fa5#4:24 Sol5:24 La5:24
+m3 [section=İniş] : La5:24 Sol5:24 Fa5#4:24 Mi5:24
+m4 [final] : Re5:12 Do5:12 Si4b1:24 La4:48

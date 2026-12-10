@@ -33,7 +33,7 @@ FirstLaunchSetupModel::FirstLaunchSetupModel(QObject* parent)
 {
     m_pages = {
         Page { "ThemesPage.qml", "musescore://notation" },
-        Page { "PlaybackPage.qml", "musescore://notation" },
+        // Makam: no MuseSounds playback page
         Page { "TutorialsPage.qml", "musescore://home?section=learn" }
     };
 }
@@ -100,6 +100,12 @@ void FirstLaunchSetupModel::setCurrentPageIndex(int index)
 
 bool FirstLaunchSetupModel::askAboutClosingEarly()
 {
+    // Makam: closing early needs no question (the original one advertises MuseSounds on MuseHub)
+    static constexpr bool MAKAM_ASK_ABOUT_CLOSING_EARLY = false;
+    if (!MAKAM_ASK_ABOUT_CLOSING_EARLY) {
+        return true;
+    }
+
     const std::string title = muse::trc("appshell/gettingstarted", "Are you sure you want to cancel?");
     const std::string body = muse::qtrc("appshell/gettingstarted",
                                         "If you choose to cancel, then be sure to check out our free "

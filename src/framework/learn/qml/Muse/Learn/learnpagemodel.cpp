@@ -126,6 +126,12 @@ QVariantList LearnPageModel::ozkanLessons() const
     return makamSections(QDir(globalConfiguration()->appDataPath().toQString() + "/ozkan-seyirleri"));
 }
 
+QVariantList LearnPageModel::baslarkenLessons() const
+{
+    // made by makam/egitim/baslarken_uret.py
+    return makamSections(QDir(globalConfiguration()->appDataPath().toQString() + "/baslarken"));
+}
+
 void LearnPageModel::openMakamLesson(const QString& path, const QString& title)
 {
     // NotationProject::load treats a file in makam-egitim as new: saving asks for a place, the
