@@ -148,9 +148,15 @@ String MscWriter::mainFileName() const
         return name;
     }
 
-    String completeBaseName = FileInfo(m_params.filePath).completeBaseName();
+    const FileInfo info(m_params.filePath);
+    String completeBaseName = info.completeBaseName();
     if (completeBaseName.isEmpty()) {
         return name;
+    }
+
+    // Makam: in a .tscx folder the main file is <name>.tscx
+    if (info.suffix() == u"tscx") {
+        return completeBaseName + u".tscx";
     }
 
     return completeBaseName + u".mscx";

@@ -143,9 +143,15 @@ String MscReader::mainFileName() const
         return name;
     }
 
-    String completeBaseName = FileInfo(m_params.filePath).completeBaseName();
+    const FileInfo info(m_params.filePath);
+    String completeBaseName = info.completeBaseName();
     if (completeBaseName.isEmpty()) {
         return name;
+    }
+
+    // Makam: in a .tscx folder the main file is <name>.tscx
+    if (info.suffix() == u"tscx") {
+        return completeBaseName + u".tscx";
     }
 
     return completeBaseName + u".mscx";
@@ -159,7 +165,8 @@ ByteArray MscReader::readScoreFile() const
         StringList files = reader()->fileList();
         for (const String& name : files) {
             // mscx file in the root dir
-            if (!name.contains(u'/') && name.endsWith(u".mscx", muse::CaseInsensitive)) {
+            if (!name.contains(u'/') && (name.endsWith(u".mscx", muse::CaseInsensitive)
+                                         || name.endsWith(u".tscx", muse::CaseInsensitive))) {   // Makam
                 mscxFileName = name;
                 break;
             }

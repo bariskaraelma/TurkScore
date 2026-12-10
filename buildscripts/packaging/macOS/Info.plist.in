@@ -9,6 +9,47 @@
 
 	<key>UTExportedTypeDeclarations</key>
 	<array>
+		<!-- Makam: TurkScore documents (.tscz zipped, .tscx uncompressed folder) -->
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.turkscore.tscz</string>
+			<key>UTTypeDescription</key>
+			<string>TurkScore File</string>
+			<key>UTTypeIconFile</key>
+			<string>MsczIcon.icns</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tscz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.turkscore.tscx</string>
+			<key>UTTypeDescription</key>
+			<string>TurkScore Uncompressed File</string>
+			<key>UTTypeIconFile</key>
+			<string>MscxIcon.icns</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tscx</string>
+				</array>
+			</dict>
+		</dict>
 		<!-- MuseScore documents -->
 		<dict>
 			<key>UTTypeIdentifier</key>
@@ -107,6 +148,47 @@
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
+		<!-- Makam: TurkScore documents -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>TurkScore File</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>MsczIcon.icns</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.turkscore.tscz</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tscz</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSTypeIsPackage</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>TurkScore Uncompressed File</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>MscxIcon.icns</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.turkscore.tscx</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tscx</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSTypeIsPackage</key>
+			<false/>
+		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>MuseScore File</string>

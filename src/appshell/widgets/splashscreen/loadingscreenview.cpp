@@ -47,7 +47,7 @@ static const QColor accentColor("#C9A45C");
 
 static const QString title("TurkScore");
 static const QString subtitle = QString::fromUtf8("Türk makam müziği nota yazım programı");
-static const QString basedOn = QString::fromUtf8("Altyapı: MuseScore Studio 4.7.6 · GPL-3.0");
+static const QString basedOn = QString::fromUtf8("Altyapı: MuseScore Studio 4.7.8 · GPL-3.0");
 
 static constexpr qreal sideMargin = 56.0;
 static constexpr qreal bottomMargin = 48.0;

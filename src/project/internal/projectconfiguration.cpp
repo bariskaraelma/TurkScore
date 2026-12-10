@@ -71,6 +71,8 @@ static const Settings::Key CREATE_BACKUP_BEFORE_SAVING(module_name, "project/cre
 
 static const std::string DEFAULT_FILE_SUFFIX(".mscz");
 static const std::string DEFAULT_FILE_FILTER("*.mscz");
+// Makam: a score is saved as .tscz unless the user picks MuseScore's .mscz in the dialog
+static const std::string TURKSCORE_FILE_SUFFIX(".tscz");
 
 ProjectConfiguration::ProjectConfiguration(const muse::modularity::ContextPtr& iocCtx)
     : muse::Contextable(iocCtx)
@@ -365,6 +367,10 @@ muse::io::path_t ProjectConfiguration::defaultSavingFilePath(INotationProjectPtr
 
             if (theSuffix.empty()) {
                 theSuffix = io::suffix(projectPath);
+                // Makam: Save as suggests TurkScore's .tscz for a .mscz (Save keeps .mscz)
+                if (theSuffix == engraving::MSCZ) {
+                    theSuffix = TURKSCORE_FILE_SUFFIX;
+                }
             }
         }
     }
@@ -390,7 +396,7 @@ muse::io::path_t ProjectConfiguration::defaultSavingFilePath(INotationProjectPtr
     }
 
     if (theSuffix.empty()) {
-        theSuffix = DEFAULT_FILE_SUFFIX;
+        theSuffix = TURKSCORE_FILE_SUFFIX;   // Makam
     }
 
     if (project->isNewlyCreated() && filename.toQString() == NotationProject::scoreDefaultTitle()) {
@@ -406,7 +412,7 @@ std::string ProjectConfiguration::uniqueFileNameAddition(const io::path_t& filen
                                                          const std::string& suffix) const
 {
     // Return a filename addition which would make filename unique if it wasn't already
-    const std::string theSuffix = suffix.empty() ? DEFAULT_FILE_SUFFIX : suffix;
+    const std::string theSuffix = suffix.empty() ? TURKSCORE_FILE_SUFFIX : suffix;   // Makam
     std::string addition;
     int id = 1;
     while (fileSystem()->exists(folderPath

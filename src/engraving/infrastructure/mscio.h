@@ -47,9 +47,23 @@ static const std::string MSCX = "mscx";
 //! This is a XML file that stores all files from the ZIP container by concatenation (excluding binaries)
 static const std::string MSCS = "mscs";
 
+// Makam: TurkScore's own suffixes (the user chose them, 2026-12-09), so that a double click opens
+// TurkScore and the .mscz association of an installed MuseScore is left alone. The content is the
+// same as .mscz (a zip container) and .mscx (an uncompressed folder, whose main file is <name>.tscx)
+static const std::string TSCZ = "tscz";
+static const std::string TSCZ_BACKUP = "tscz~";
+static const std::string TSCX = "tscx";
+
+//! Makam: .mscz or .tscz, the zipped project files
+inline bool isZipProjectSuffix(const std::string& suffix)
+{
+    return suffix == MSCZ || suffix == TSCZ;
+}
+
 inline bool isMuseScoreFile(const std::string& suffix)
 {
-    return suffix == MSCZ || suffix == MSCX || suffix == MSCS || suffix == MSCZ_BACKUP;
+    return suffix == MSCZ || suffix == MSCX || suffix == MSCS || suffix == MSCZ_BACKUP
+           || suffix == TSCZ || suffix == TSCX || suffix == TSCZ_BACKUP;
 }
 
 enum class MscIoMode : unsigned char {
@@ -61,9 +75,9 @@ enum class MscIoMode : unsigned char {
 
 inline MscIoMode mscIoModeBySuffix(const std::string& suffix)
 {
-    if (suffix == MSCZ || suffix == MSCZ_BACKUP) {
+    if (suffix == MSCZ || suffix == MSCZ_BACKUP || suffix == TSCZ || suffix == TSCZ_BACKUP) {
         return MscIoMode::Zip;
-    } else if (suffix == MSCX) {
+    } else if (suffix == MSCX || suffix == TSCX) {
         return MscIoMode::Dir;
     } else if (suffix == MSCS) {
         return MscIoMode::XmlFile;
@@ -73,7 +87,8 @@ inline MscIoMode mscIoModeBySuffix(const std::string& suffix)
 
 inline muse::io::path_t containerPath(const muse::io::path_t& path)
 {
-    if (muse::io::suffix(path) == MSCX) {
+    const std::string suffix = muse::io::suffix(path);
+    if (suffix == MSCX || suffix == TSCX) {
         return muse::io::absoluteDirpath(path);
     }
 

@@ -132,7 +132,8 @@ Ret NotationProject::load(const muse::io::path_t& path, const OpenParams& openPa
         return ret;
     }
 
-    bool treatAsImported = (m_masterNotation->mscVersion() < 400 && !isCloudProject()) || format == MSCZ_BACKUP;
+    bool treatAsImported = (m_masterNotation->mscVersion() < 400 && !isCloudProject()) || format == MSCZ_BACKUP
+                            || format == TSCZ_BACKUP;   // Makam
 
     // Makam: a lesson of the training tab (LearnPageModel::openMakamLesson) opens like a new
     // score: Save asks where to save, the lesson file stays as it is
@@ -463,7 +464,7 @@ QString NotationProject::displayName() const
         return m_cloudInfo.name;
     }
 
-    bool isSuffixInteresting = io::suffix(m_path) != engraving::MSCZ;
+    bool isSuffixInteresting = !engraving::isZipProjectSuffix(io::suffix(m_path));   // Makam: .tscz too
     return io::filename(m_path, isSuffixInteresting).toQString();
 }
 
@@ -676,6 +677,11 @@ Ret NotationProject::doSave(const muse::io::path_t& path, engraving::MscIoMode i
     QString targetContainerPath = engraving::containerPath(path).toQString();
     muse::io::path_t targetMainFilePath = engraving::mainFilePath(path);
     muse::io::path_t targetMainFileName = engraving::mainFileName(path);
+    // Makam: the main file of a .tscx folder is <name>.tscx (MscReader looks for it); done here,
+    // not in mscio.h, which nearly every file includes
+    if (io::suffix(path) == engraving::TSCX) {
+        targetMainFileName = io::filename(path, false).appendingSuffix(engraving::TSCX);
+    }
     QString savePath = targetContainerPath + "_saving";
 
     // Step 1: check writable
@@ -819,7 +825,7 @@ Ret NotationProject::makeBackup(muse::io::path_t filePath)
 {
     TRACEFUNC;
 
-    if (io::suffix(filePath) != engraving::MSCZ) {
+    if (!engraving::isZipProjectSuffix(io::suffix(filePath))) {   // Makam: .tscz too
         LOGW() << "backup allowed only for MSCZ, currently: " << filePath;
         return make_ret(Ret::Code::Ok);
     }

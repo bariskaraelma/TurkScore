@@ -109,7 +109,9 @@ RetVal<muse::io::path_t> OpenSaveProjectScenario::askLocalPath(INotationProjectP
 
     muse::io::path_t defaultPath = configuration()->defaultSavingFilePath(project, filenameAddition);
 
+    // Makam: TurkScore's own .tscz first (the default); .mscz for those who open it in MuseScore
     std::vector<std::string> filter {
+        std::string("TurkScore dosyası (*.tscz)"),
         muse::trc("project", "MuseScore file") + " (*.mscz)",
         muse::trc("project", "Uncompressed MuseScore folder (experimental)")
 #ifdef Q_OS_MAC

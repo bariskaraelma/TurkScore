@@ -22,6 +22,7 @@
 
 #include "startupscenario.h"
 #include "makamupdatecheck.h"
+#include "makamfiletypes.h"
 
 #include <QCoreApplication>
 
@@ -117,6 +118,9 @@ void StartupScenario::runOnSplashScreen()
     }
 
     // Makam: no MuseSounds update check
+
+    // Makam: .tscz / .tscx open with this TurkScore on a double click
+    makam::registerTurkScoreFileTypes();
 
     registerAudioPlugins();
 }

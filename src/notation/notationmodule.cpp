@@ -62,6 +62,9 @@ void NotationModule::resolveImports()
         writers->reg({ "mpos" }, std::make_shared<PositionsWriter>(PositionsWriter::ElementType::MEASURE, iocContext()));
         writers->reg({ "mscz" }, std::make_shared<MscNotationWriter>(engraving::MscIoMode::Zip));
         writers->reg({ "mscx" }, std::make_shared<MscNotationWriter>(engraving::MscIoMode::Dir));
+        // Makam: TurkScore's own suffixes, the same content
+        writers->reg({ "tscz" }, std::make_shared<MscNotationWriter>(engraving::MscIoMode::Zip));
+        writers->reg({ "tscx" }, std::make_shared<MscNotationWriter>(engraving::MscIoMode::Dir));
     }
 }
 
