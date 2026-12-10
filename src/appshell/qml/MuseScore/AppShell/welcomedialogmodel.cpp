@@ -127,6 +127,23 @@ void WelcomeDialogModel::prevItem()
     emit currentItemChanged();
 }
 
+void WelcomeDialogModel::openCurrentItem()
+{
+    if (m_items.empty()) {
+        return;
+    }
+
+    const QVariantMap& item = m_items.at(m_currentIndex);
+    const QVariantMap::const_iterator pageIt = item.constFind("museHubPage");
+
+    if (pageIt != item.cend()) {
+        museHubLauncher()->open(static_cast<mu::musesounds::MuseHubPage>(pageIt.value().toInt()), "welcome_screen");
+        return;
+    }
+
+    interactive()->openUrl(item.value("destinationUrl").toString().toStdString());
+}
+
 bool WelcomeDialogModel::showOnStartup() const
 {
     return configuration()->welcomeDialogShowOnStartup();
