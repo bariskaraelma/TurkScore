@@ -8,7 +8,7 @@
 
 | | |
 |---|---|
-| **Windows** (taşınabilir, kurulum gerekmez) | [TurkScore-0.5-Windows.zip](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.5/TurkScore-0.5-Windows.zip) |
+| **Windows** (taşınabilir, kurulum gerekmez) | [TurkScore-0.5.1-Windows.zip](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.5.1/TurkScore-0.5.1-Windows.zip) |
 | **Mac** (Apple Silicon ve Intel) | [TurkScore-0.5-Mac.dmg](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.5/TurkScore-0.5-Mac.dmg) |
 
 Bütün sürümler ve kurulum adımları: **[Sürümler (Releases)](https://github.com/bariskaraelma/TurkScore/releases/latest)**. İndirmek için GitHub hesabı gerekmez.
