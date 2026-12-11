@@ -8,14 +8,14 @@
 
 | | |
 |---|---|
-| **Windows** (taşınabilir, kurulum gerekmez) | [TurkScore-0.4-Windows.zip](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.4/TurkScore-0.4-Windows.zip) |
-| **Mac** (Apple Silicon ve Intel) | [TurkScore-0.4-Mac.dmg](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.4/TurkScore-0.4-Mac.dmg) |
+| **Windows** (taşınabilir, kurulum gerekmez) | [TurkScore-0.5-Windows.zip](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.5/TurkScore-0.5-Windows.zip) |
+| **Mac** (Apple Silicon ve Intel) | [TurkScore-0.5-Mac.dmg](https://github.com/bariskaraelma/TurkScore/releases/download/turkscore-0.5/TurkScore-0.5-Mac.dmg) |
 
 Bütün sürümler ve kurulum adımları: **[Sürümler (Releases)](https://github.com/bariskaraelma/TurkScore/releases/latest)**. İndirmek için GitHub hesabı gerekmez.
 
 ![TurkScore: Finale benzeri araç çubuğu ve Aksak Semâî usulünde Hicaz Saz Semâîsi](makam/readme/ekran-finale.png)
 
-Geliştirici: **Barış Karaelma**. TurkScore ile Türk müziği notası yazabilir, makama göre doğru perdelerle çaldırabilir, koma arızalı (AEU ve THM) notaları ve usulleri yazabilirsiniz. İngilizce: *TurkScore is a free Turkish makam music notation software (Windows, Mac).*
+Geliştirici: **Barış Karaelma**. TurkScore ile Türk müziği notası yazabilir, makama göre doğru perdelerle çaldırabilir, Arel-Ezgi-Uzdilek (AEU) ve THM koma arızalı notaları ve usulleri yazabilirsiniz. İngilizce: *TurkScore is a free Turkish makam music notation software (Windows, Mac).*
 
 ## Neler var
 
@@ -32,6 +32,9 @@ Geliştirici: **Barış Karaelma**. TurkScore ile Türk müziği notası yazabil
 - **SymbTr eserlerini açma:** SymbTr MusicXML dosyaları Türk makam notası olarak açılır
 - **Türk müziği çalgıları**
 - **Makam Eğitimi:** makam dizileri, usuller ve örnek eserlerle hazır dersler
+- **Başlarken:** programı adım adım tanıtan, açılıp denenebilir kısa kartlar
+- **Özkan Seyirleri:** İsmail Hakkı Özkan'ın makam seyirleri, kaynağıyla, notadan açılıp dinlenebilir
+- **TurkScore dosyaları (.tscz):** çift tıklanınca TurkScore'da açılır; kurulu bir MuseScore'un .mscz dosyalarına dokunulmaz
 - **Bona (deneysel):** mikrofona söyleyerek ritim girişi
 - **Görüntü yakalama:** notanın bir bölümünü resim olarak kopyalama
 
