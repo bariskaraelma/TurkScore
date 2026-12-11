@@ -121,7 +121,8 @@ io::path_t GlobalConfiguration::userBackupPath() const
 
 io::path_t GlobalConfiguration::userDataPath() const
 {
-    static io::path_t p = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/" + QCoreApplication::applicationName();
+    // Makam: Documents\TurkScore (the user chose it, 2026-12-11), not Documents\MuseScore4Development
+    static io::path_t p = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/TurkScore";
     return p;
 }
 

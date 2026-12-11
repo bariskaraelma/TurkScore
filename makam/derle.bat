@@ -11,7 +11,7 @@ rem Parallel jobs: JOBS (default 6, for 16 GB RAM). If the compiler runs out of 
 pushd "%~dp0.."
 set "SRC=%CD%"
 set "BUILD_DIR=%SRC%\build.release"
-set "INSTALL_DIR=%SRC%\build.install\App\MuseScore"
+set "INSTALL_DIR=%SRC%\build.install\App\TurkScore"
 if not defined QT_DIR set "QT_DIR=C:\Qt\6.10.2\msvc2022_64"
 if not defined JOBS set "JOBS=6"
 
@@ -72,7 +72,7 @@ cmake --build "%BUILD_DIR%" -j %JOBS%
 if errorlevel 1 goto :fail
 
 echo == Kuruluyor: %INSTALL_DIR%
-cmake --install "%BUILD_DIR%" >nul
+cmake --install "%BUILD_DIR%" --prefix "%INSTALL_DIR%" >nul
 if errorlevel 1 goto :fail
 
 echo.

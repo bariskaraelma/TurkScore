@@ -1,0 +1,48 @@
+﻿TurkScore 0.5.1 - Türk makam müziği için nota yazım programı
+============================================================
+
+Açık kaynaklı MuseScore Studio 4.7.8 üzerine kurulmuştur. Lisans: GPL v3.
+Kaynak kodu: https://github.com/bariskaraelma/TurkScore (makam-4.7.6 dalı)
+
+Çalıştırmak
+-----------
+Bu klasördeki TurkScore'a (TurkScore.exe) çift tıklayın; program açılır.
+Açılmazsa TurkScore.bat dosyasına çift tıklayın.
+Masaüstüne kısayol isterseniz Masaustune-kisayol-ekle.bat dosyasına çift tıklayın.
+(Program dosyasının kendisi: App\TurkScore\bin\TurkScore.exe)
+
+Kurulum gerekmez. Ayarlar bu klasördeki Data klasöründe durur; bilgisayarda kurulu
+bir MuseScore varsa ona ve onun ayarlarına dokunulmaz.
+
+Program imzasız olduğu için Windows ilk açılışta uyarı verebilir:
+"Ek bilgi" -> "Yine de çalıştır".
+
+TurkScore açılışta yeni sürüm olup olmadığına bakar; varsa söyler ve indirme sayfasını açar.
+
+TurkScore dosyaları (.tscz)
+---------------------------
+Eserler .tscz uzantısıyla, Belgeler\TurkScore\Eserler klasörüne kaydedilir.
+TurkScore her açılışta .tscz ve .tscx dosyalarını kendisine bağlar: bir kez açtıktan
+sonra .tscz dosyasına çift tıklayınca TurkScore açılır.
+TurkScore klasörünü başka yere taşırsanız bir kez açmanız yeter. Kurulu bir MuseScore'un
+.mscz dosyalarına dokunulmaz; .mscz dosyaları TurkScore'da Aç ile açılmaya devam eder.
+Eseri MuseScore kullanan biriyle paylaşacaksanız kaydetme penceresinde
+"MuseScore dosyası (*.mscz)" seçin.
+
+Hızlı giriş (S)
+---------------
+Bir ölçü seçip S'ye basın (ya da soldaki araç çubuğunda Hızlı giriş düğmesine tıklayın).
+  Yukarı / aşağı ok   imleç (gölge nota) bir çizgi ya da aralık gider; Ctrl ile bir oktav
+  Rakamlar            nota değeri: 3 onaltılık, 4 sekizlik, 5 dörtlük, 6 ikilik, 7 birlik; 0 es
+  Enter               notayı imlecin bulunduğu yere yazar
+  * ya da +           son notayı Türk arıza merdiveninde bir basamak yükseltir
+  -                   bir basamak alçaltır
+  S ya da Esc         kapatır
+
+Solfej (sesle nota girişi)
+--------------------------
+Araç çubuğundaki Solfej düğmesine basın. Do re mi adlarıyla okuduğunuz ya da
+kaydettiğiniz solfej (ses dosyası da yüklenebilir) seçtiğiniz ölçüden, seçim yoksa
+sıradaki boş ölçüden başlayarak notaya yazılır. Önce eserde usulü ve donanımı seçin.
+Heceleri çok daha doğru duymak için ayrı indirilen konuşma tanıma paketi (TurkScore
+Bona, yaklaşık 480 MB) kurulabilir; Solfej penceresindeki İndir düğmesi sayfasını açar.

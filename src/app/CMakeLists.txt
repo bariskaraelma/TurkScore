@@ -29,7 +29,8 @@ set(EXECUTABLE_NAME mscore)
 ###########################################
 include(GetPlatformInfo)
 if (OS_IS_WIN)
-    set(EXECUTABLE_NAME ${MUSE_APP_NAME}${MUSE_APP_VERSION_MAJOR})
+    # Makam: the Windows program is TurkScore.exe (the user asked, 2026-12-11; was MuseScore4.exe)
+    set(EXECUTABLE_NAME TurkScore)
 
     include(GetCompilerInfo)
 

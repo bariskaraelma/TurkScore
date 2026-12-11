@@ -142,6 +142,13 @@ RetVal<muse::io::path_t> OpenSaveProjectScenario::askLocalPath(INotationProjectP
 
 RetVal<SaveLocationType> OpenSaveProjectScenario::saveLocationType() const
 {
+    // Makam: no "cloud or computer?" question, a score is saved on the computer (the user asked,
+    // 2026-12-11); musescore.com is not TurkScore's service
+    static constexpr bool MAKAM_ASK_SAVE_LOCATION = false;
+    if (!MAKAM_ASK_SAVE_LOCATION) {
+        return RetVal<SaveLocationType>::make_ok(SaveLocationType::Local);
+    }
+
     bool shouldAsk = configuration()->shouldAskSaveLocationType();
     SaveLocationType lastUsed = configuration()->lastUsedSaveLocationType();
     if (!shouldAsk && lastUsed != SaveLocationType::Undefined) {

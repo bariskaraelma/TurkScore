@@ -5,8 +5,8 @@ setlocal
 rem Makam Nota: starts the locally built program (makam\derle.bat). Portable: its settings are in
 rem build.install\Data\settings, the MuseScore installed on this computer is not touched.
 
-set "BIN=%~dp0..\build.install\App\MuseScore\bin"
-for %%f in ("%BIN%\MuseScore*.exe") do (
+set "BIN=%~dp0..\build.install\App\TurkScore\bin"
+for %%f in ("%BIN%\TurkScore.exe") do (
     start "" "%%~ff"
     exit /b 0
 )
